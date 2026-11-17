@@ -25,12 +25,14 @@ Each module keeps its data in a different DBMS. The PHP site connects to all fiv
 ## Folder layout
 
 ```
-design/   Logo, colours and UI rules (see design/MASTER.md)
+database/   SQL scripts and dummy data for the five databases (see database/README.md)
+design/     Logo, colours and UI rules (see design/MASTER.md)
+docs/       Setup guide (see docs/SETUP.md)
 ```
-
-More folders will be added as the modules are built.
 
 ## Status
 
-Design is done. The website, SQL scripts and setup guide are in progress.
+- Design: done
+- SQL scripts and dummy data: done, tested on PostgreSQL 18 and MariaDB 10.4. The SQL Server script has not been run yet.
+- Laravel website: waiting for PHP 8.2 and Composer (docs/SETUP.md, Part 1)
 
