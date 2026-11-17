@@ -1,0 +1,18 @@
+# Local database credentials. Copy config/database.example.php to config/database.php and fill in your own.
+config/database.php
+.env
+
+# Uploaded accident photos and evidence files
+uploads/*
+!uploads/.gitkeep
+
+# Python (AI module)
+ai/.venv/
+__pycache__/
+*.pyc
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
