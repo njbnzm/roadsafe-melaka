@@ -1,0 +1,9 @@
+# Store text files with LF in the repo so Windows and Ubuntu members get the same files.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.pdf binary
