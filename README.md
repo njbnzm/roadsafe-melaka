@@ -34,12 +34,3 @@ More folders will be added as the modules are built.
 
 Design is done. The website, SQL scripts and setup guide are in progress.
 
-## Team
-
-| Member | Matric no. |
-|---|---|
-| Muhammad Najib bin Mohd Nizam | B032410224 |
-| Nur Aryanna binti Khairi | B032410215 |
-| Syaziatul Izzati binti Mohd Ghazali | B032510263 |
-| Nur Fiqrah Syawanie binti Mohamad | B032510302 |
-| Ong Wei Xiang | B032410206 |
