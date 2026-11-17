@@ -34,5 +34,5 @@ docs/       Setup guide (see docs/SETUP.md)
 
 - Design: done
 - SQL scripts and dummy data: done, tested on PostgreSQL 18 and MariaDB 10.4. The SQL Server script has not been run yet.
-- Laravel website: waiting for PHP 8.2 and Composer (docs/SETUP.md, Part 1)
+- Laravel website: waiting for Laravel Herd and the SQL Server driver (docs/SETUP.md, Part 1)
 

@@ -4,80 +4,100 @@
 
 Only the laptop that runs the Laravel site needs this part. Members who only host a database can skip to Part 2.
 
-Laravel 12 needs PHP 8.2 or newer, Composer, and Node.js. It also needs one PHP database driver for each DBMS we use.
+We use **Laravel Herd**, Laravel's official installer for Windows. One install gives PHP, Composer and the Laravel installer, already on the PATH. The free version is enough; nothing here needs Herd Pro.
 
-### 1. Install XAMPP with PHP 8.2
+### 1. Install Herd
 
-1. Download **XAMPP for Windows** with PHP 8.2 from apachefriends.org.
-2. Install it to a new folder, **`C:\xampp82`**, so the old `C:\xampp` and anything in its MySQL stay untouched.
-3. In the installer's component list, you only need **PHP**. Apache and MySQL are optional, because Laravel runs its own server with `php artisan serve`, and our MySQL is on Exabytes.
-
-### 2. Put PHP 8.2 on the PATH
-
-1. Press the Windows key, type **environment variables**, and open **Edit the system environment variables**.
-2. Click **Environment Variables**, select **Path** under *User variables*, and click **Edit**.
-3. Click **New** and add `C:\xampp82\php`. If `C:\xampp\php` is in the list, move the new line above it.
-4. Click **OK** on every window, then close and reopen VS Code.
-
-### 3. Turn on the PHP extensions
-
-Open `C:\xampp82\php\php.ini` in VS Code. Find each line below and delete the `;` at the start of it:
-
-```ini
-extension=intl
-extension=zip
-extension=fileinfo
-extension=pdo_pgsql
-extension=pgsql
-```
-
-`pdo_mysql`, `openssl`, `mbstring` and `curl` are on by default in XAMPP.
-
-### 4. Add the SQL Server driver
-
-PHP does not ship with a SQL Server driver, so it comes from Microsoft in two parts.
-
-1. Install **Microsoft ODBC Driver 18 for SQL Server** (x64) from Microsoft's site.
-2. Download **Microsoft Drivers for PHP for SQL Server** (version 5.12 or newer) and run it. It asks for a folder to extract to.
-3. From the extracted files, copy these two into `C:\xampp82\php\ext\`:
-   - `php_pdo_sqlsrv_82_ts_x64.dll`
-   - `php_sqlsrv_82_ts_x64.dll`
-4. Add these two lines at the end of `C:\xampp82\php\php.ini`:
-
-```ini
-extension=pdo_sqlsrv_82_ts_x64
-extension=sqlsrv_82_ts_x64
-```
-
-XAMPP's PHP is the "thread safe" (`ts`) x64 build, which is why the file names include `82_ts_x64`.
-
-### 5. Check PHP
+1. Download **Herd for Windows** from herd.laravel.com and run the installer. Accept the defaults.
+2. When it finishes, Herd sits in the system tray. Open it once so it finishes setting up PHP.
+3. Close and reopen VS Code, then check in its terminal:
 
 ```bash
 php -v
 ```
 
-It should print `PHP 8.2.x`. Then:
+```bash
+composer -V
+```
+
+Both should print a version. `php -v` should say PHP 8.2 or newer.
+
+If you also have XAMPP, make sure the terminal uses Herd's PHP and not XAMPP's:
+
+```bash
+where php
+```
+
+The first line should be a path inside `.config\herd`. If XAMPP's `C:\xampp\php` comes first, remove it from the PATH (Windows search: **environment variables**).
+
+### 2. Check which extensions are on
 
 ```bash
 php -m
 ```
 
-The list must include `pdo_mysql`, `pdo_pgsql`, `pdo_sqlsrv`, `intl` and `zip`. If one is missing, recheck its line in `php.ini`.
+The list must include `pdo_mysql`, `pdo_pgsql`, `intl` and `zip`. Herd turns most of these on already. If one is missing:
 
-### 6. Install Composer
-
-1. Download **Composer-Setup.exe** from getcomposer.org and run it.
-2. When it asks for the PHP executable, choose `C:\xampp82\php\php.exe`.
-3. Close and reopen VS Code, then check:
+1. Find the `php.ini` file Herd uses:
 
 ```bash
-composer -V
+php --ini
 ```
 
-### 7. Node.js
+2. Open the file shown on the **Loaded Configuration File** line, find the line for the missing extension (for example `;extension=pdo_pgsql`), and delete the `;` at the start.
+3. Run `php -m` again.
 
-Node.js is already installed on Najib's laptop; Tailwind CSS uses it to build the styles. Other members who want to run the site need Node.js 20 or newer from nodejs.org.
+`pdo_sqlsrv` will not be in the list yet. That is the next step.
+
+### 3. Add the SQL Server driver
+
+PHP has no SQL Server driver built in, so it comes from Microsoft in two parts.
+
+1. Install **Microsoft ODBC Driver 18 for SQL Server** (x64) from Microsoft's site.
+2. Download **Microsoft Drivers for PHP for SQL Server** (the newest release) and run it. It asks for a folder to extract to.
+3. Check your PHP version and build:
+
+```bash
+php -v
+```
+
+The first line shows the version (for example `PHP 8.3.x`) and `NTS`. Herd's PHP is the "non thread safe" (NTS) x64 build.
+
+4. In the extracted folder, find the two files for your version and NTS x64. For PHP 8.3 they are:
+   - `php_pdo_sqlsrv_83_nts_x64.dll`
+   - `php_sqlsrv_83_nts_x64.dll`
+
+   If there is no file for your PHP version, the driver doesn't support it yet. In Herd, open **PHP**, install the newest version that does have a file (8.3 is a safe choice), and set it as the global version. Then run `php -v` again.
+
+5. Find PHP's extension folder:
+
+```bash
+php -i | findstr extension_dir
+```
+
+6. Copy the two `.dll` files into that folder.
+7. Open `php.ini` again (the path from `php --ini`) and add two lines at the end, using your version number:
+
+```ini
+extension=pdo_sqlsrv_83_nts_x64
+extension=sqlsrv_83_nts_x64
+```
+
+8. Check:
+
+```bash
+php -m
+```
+
+`pdo_sqlsrv` and `sqlsrv` should now be in the list. If they are missing, the `.dll` version or the NTS/TS build does not match `php -v`.
+
+### 4. Node.js
+
+Tailwind CSS uses Node.js to build the styles. It is already installed on Najib's laptop. Other members who want to run the site need Node.js 20 or newer from nodejs.org.
+
+```bash
+node -v
+```
 
 ## Part 2: Each member's database
 
