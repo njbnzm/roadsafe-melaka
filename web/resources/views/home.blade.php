@@ -68,8 +68,13 @@
 
     <section class="border-t border-rs-line bg-white" aria-labelledby="numbers-heading">
         <div class="mx-auto max-w-6xl px-4 py-12">
-            <h2 id="numbers-heading" class="text-2xl font-bold">Reports across Melaka</h2>
-            <p class="mt-1 text-sm text-rs-muted">Live from the Accident Report database.</p>
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 id="numbers-heading" class="text-2xl font-bold">Reports across Melaka</h2>
+                    <p class="mt-1 text-sm text-rs-muted">Live from the Accident Report database.</p>
+                </div>
+                <a href="{{ route('hotspots') }}" class="btn btn-outline"><x-lucide-map aria-hidden="true" />See where accidents keep happening</a>
+            </div>
 
             @if ($statsError)
                 <x-db-error :message="$statsError" class="mx-0 mt-6" />

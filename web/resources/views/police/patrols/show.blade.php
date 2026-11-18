@@ -72,7 +72,7 @@
         <div class="grid content-start gap-6">
             <section class="card overflow-hidden" aria-labelledby="where-heading">
                 <div class="card-head"><h2 id="where-heading">Location</h2></div>
-                <div data-point-map data-lat="{{ $activity->latitude }}" data-lng="{{ $activity->longitude }}" class="h-56" role="img"
+                <div data-point-map data-lat="{{ $activity->latitude }}" data-lng="{{ $activity->longitude }}" class="h-56" role="region"
                      aria-label="Map pin for {{ $activity->activity_name }}"></div>
                 @if ($activity->description)
                     <div class="p-4 text-sm"><p class="font-semibold">Briefing notes</p><p class="mt-1 whitespace-pre-line">{{ $activity->description }}</p></div>

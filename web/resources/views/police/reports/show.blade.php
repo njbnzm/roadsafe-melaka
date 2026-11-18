@@ -48,7 +48,7 @@
             <section class="card overflow-hidden" aria-labelledby="map-heading">
                 <div class="card-head"><h2 id="map-heading">Pinned location</h2></div>
                 <div data-point-map data-lat="{{ $report->latitude }}" data-lng="{{ $report->longitude }}" class="h-64"
-                     role="img" aria-label="Map pin at {{ $report->latitude }}, {{ $report->longitude }}"></div>
+                     role="region" aria-label="Map pin at {{ $report->latitude }}, {{ $report->longitude }}"></div>
                 <p class="px-4 py-3 text-sm tabular-nums text-rs-muted">{{ number_format((float) $report->latitude, 6) }}, {{ number_format((float) $report->longitude, 6) }}</p>
             </section>
 

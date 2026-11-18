@@ -29,20 +29,23 @@ database/   SQL scripts and dummy data for the five databases (see database/READ
 design/     Logo, colours and UI rules (see design/MASTER.md)
 docs/       Setup guide (docs/SETUP.md) and local testing (docs/LOCAL-TESTING.md)
 web/        The Laravel 12 website
+ai/         Python hotspot and recurrence model (see ai/README.md)
 ```
 
 ## What the website does now
 
 | Who | Pages | Databases used |
 |---|---|---|
-| Public | Home, sign in, create account, report an accident (map pin and photo), My reports | Report (SQL Server), Case (MySQL), User (MySQL) |
+| Public | Home, sign in, create account, report an accident (map pin and photo), My reports, accident hotspot map | Report (SQL Server), Case (MySQL), User (MySQL) |
 | Traffic Police | Dashboard; report queue; verify (opens a case) or reject; cases with status, investigation log, officers, people, vehicles, evidence and statements; patrols planned from accident hotspots, with crew, start and complete; violations from patrols or cases, with evidence and outcomes | All five |
 | Road Inspector | Dashboard; inspections (schedule for open cases or routine checks, start, complete); hazards with photos; repair orders to agencies and their progress | Inspection (PostgreSQL), Case (MySQL), Report (SQL Server) |
 | IT Officer | User list with role filter and search | User (MySQL) |
 
 Verifying a report writes to two servers in one step: the case in MySQL and the verification in SQL Server.
 
-Still to build: user editing for the IT officer, the hotspot map, and the Python prediction model.
+The hotspot map (public, police and inspector) shows risk zones from the Python model in `ai/`, which reads three databases and writes to a fourth.
+
+Still to build: user editing for the IT officer.
 
 ## Status
 

@@ -39,7 +39,9 @@ class EnforcementTest extends TestCase
         $police = $this->police();
         $db = DB::connection('enforcement');
 
-        $this->actingAs($police)->get(route('police.patrols.create'))->assertOk()->assertSee('Most accidents, last 180 days');
+        $plan = $this->actingAs($police)->get(route('police.patrols.create'))->assertOk()->getContent();
+        // Suggestions come from the AI prediction when it exists, otherwise from the busiest roads.
+        $this->assertTrue(str_contains($plan, 'Highest predicted risk') || str_contains($plan, 'Most accidents, last 180 days'));
 
         $id = $this->planPatrol();
         $crew = $db->table('enforcement_assignment')->where('activity_id', $id)->pluck('role', 'traffic_police_id');

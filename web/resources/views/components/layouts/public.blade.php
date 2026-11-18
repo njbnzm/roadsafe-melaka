@@ -20,6 +20,8 @@
 
         <nav id="public-nav" aria-label="Main" class="hidden w-full md:block md:w-auto">
             <ul class="flex flex-col gap-1 pb-2 md:flex-row md:items-center md:gap-2 md:pb-0">
+                <li><a href="{{ route('hotspots') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas"
+                       @if (request()->routeIs('hotspots')) aria-current="page" @endif>Accident hotspots</a></li>
                 @guest
                     <li><a href="{{ route('login') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">Sign in</a></li>
                     <li><a href="{{ route('register') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">Create account</a></li>

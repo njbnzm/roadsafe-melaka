@@ -98,6 +98,79 @@ function initPointMaps() {
     });
 }
 
+/* Hotspot map: AI risk zones as circles; on the staff map, accidents, hazards and patrols as switchable layers. */
+const RISK_COLOURS = { Critical: '#b3261e', High: '#c2410c', Medium: '#dca604', Low: '#15803d' };
+
+function popup(item) {
+    const box = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = item.title;
+    const detail = document.createElement('div');
+    detail.textContent = item.detail;
+    box.append(title, detail);
+    return box;
+}
+
+function initHotspotMap() {
+    const el = document.querySelector('[data-hotspot-map]');
+    const source = document.getElementById('hotspot-data');
+    if (!el || !source) return;
+
+    const data = JSON.parse(source.textContent);
+    const map = L.map(el, { scrollWheelZoom: false }).setView(MELAKA, 11);
+    tiles(map);
+
+    // Each zone: its real extent as a circle, plus a numbered marker matching its rank in the list,
+    // so the zone stays visible at state-wide zoom and the map reads without relying on colour.
+    const zones = L.layerGroup(data.zones.flatMap((z, i) => {
+        const colour = RISK_COLOURS[z.level];
+        const ink = z.level === 'Medium' ? '#0f172a' : '#fff'; // white on amber is too faint to read
+        const area = L.circle([z.lat, z.lng], {
+            radius: Math.max(z.radius, 200), color: colour, weight: 2, fillColor: colour, fillOpacity: 0.2,
+        });
+        const badge = L.marker([z.lat, z.lng], {
+            title: `#${i + 1} ${z.title}`,
+            icon: L.divIcon({
+                className: '',
+                html: `<span style="display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:${colour};`
+                    + `color:${ink};font:700 14px Lexend,sans-serif;border:3px solid #fff;box-shadow:0 1px 3px rgba(15,23,42,.4)">`
+                    + `${i + 1}</span>`,
+                iconSize: [30, 30],
+            }),
+        }).bindPopup(popup(z));
+        return [area, badge];
+    })).addTo(map);
+
+    if ('layers' in el.dataset) {
+        const accidents = L.layerGroup((data.accidents ?? []).map((a) => L.circleMarker([a.lat, a.lng], {
+            radius: 5, color: '#ffffff', weight: 1.5, fillColor: BRAND.navy, fillOpacity: 1,
+        }).bindPopup(popup(a)))).addTo(map);
+
+        const diamond = L.divIcon({
+            className: '',
+            html: '<span style="display:block;width:14px;height:14px;transform:rotate(45deg);background:#c2410c;border:2px solid #fff;outline:1px solid #c2410c"></span>',
+            iconSize: [14, 14],
+        });
+        const hazards = L.layerGroup((data.hazards ?? []).map((h) => L.marker([h.lat, h.lng], { icon: diamond, title: h.title })
+            .bindPopup(popup(h)))).addTo(map);
+
+        const square = L.divIcon({
+            className: '',
+            html: '<span style="display:block;width:16px;height:16px;border-radius:3px;background:#f2b705;border:2px solid #13294b"></span>',
+            iconSize: [16, 16],
+        });
+        const patrols = L.layerGroup((data.patrols ?? []).map((p) => L.marker([p.lat, p.lng], { icon: square, title: p.title })
+            .bindPopup(popup(p)))).addTo(map);
+
+        L.control.layers(null, {
+            'AI risk zones': zones, 'Accidents, last 12 months': accidents, 'Open hazards': hazards, 'Planned patrols': patrols,
+        }, { collapsed: window.innerWidth < 640 }).addTo(map); // folded on phones so it does not cover the map
+    }
+
+    const points = data.zones.map((z) => [z.lat, z.lng]);
+    if (points.length > 1) map.fitBounds(points, { padding: [40, 40], maxZoom: 13 });
+}
+
 /* Native <dialog>: Escape closes it, focus returns to the button that opened it. */
 function initDialogs() {
     document.querySelectorAll('[data-dialog-open]').forEach((button) => {
@@ -201,6 +274,7 @@ function initNavToggle() {
 
 initReportMap();
 initPointMaps();
+initHotspotMap();
 initDialogs();
 initSubmitting();
 initCrewLeader();

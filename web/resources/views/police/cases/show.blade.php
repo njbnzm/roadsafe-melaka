@@ -224,7 +224,7 @@
                 @elseif (! $origin)
                     <p class="p-4 text-sm text-rs-muted">Location {{ $case->location_id }} was not found in the Accident Report database.</p>
                 @else
-                    <div data-point-map data-lat="{{ $origin->latitude }}" data-lng="{{ $origin->longitude }}" class="h-48" role="img"
+                    <div data-point-map data-lat="{{ $origin->latitude }}" data-lng="{{ $origin->longitude }}" class="h-48" role="region"
                          aria-label="Map pin at {{ $origin->location_description }}"></div>
                     <div class="p-4 text-sm">
                         <p class="font-semibold">{{ $origin->location_description }}</p>

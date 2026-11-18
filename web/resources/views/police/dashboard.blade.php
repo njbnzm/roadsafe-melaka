@@ -86,7 +86,7 @@
 
         <div class="grid content-start gap-6">
             <section class="card" aria-labelledby="risk-heading">
-                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2></div>
+                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map') }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
                 @if ($hotspotsError)
                     <x-db-error :message="$hotspotsError" />
                 @elseif ($hotspots->isEmpty())

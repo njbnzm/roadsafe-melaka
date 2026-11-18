@@ -6,6 +6,7 @@
     $menu = match ($user->roleKey()) {
         'police' => [
             ['Dashboard', 'police.dashboard', 'layout-dashboard', 'police.dashboard'],
+            ['Hotspot map', 'police.map', 'map', 'police.map'],
             ['Accident reports', 'police.reports.index', 'file-warning', 'police.reports.*'],
             ['Cases', 'police.cases.index', 'folder-open', 'police.cases.*'],
             ['Patrols', 'police.patrols.index', 'calendar-clock', 'police.patrols.*'],
@@ -13,6 +14,7 @@
         ],
         'inspector' => [
             ['Dashboard', 'inspector.dashboard', 'layout-dashboard', 'inspector.dashboard'],
+            ['Hotspot map', 'inspector.map', 'map', 'inspector.map'],
             ['Inspections', 'inspector.inspections.index', 'clipboard-check', 'inspector.inspections.*'],
             ['Repairs', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
         ],

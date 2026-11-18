@@ -98,7 +98,7 @@
                     <x-db-error :message="$caseError" />
                 @elseif ($case)
                     @if ($spot)
-                        <div data-point-map data-lat="{{ $spot->latitude }}" data-lng="{{ $spot->longitude }}" class="h-52" role="img" aria-label="Accident spot at {{ $spot->location_description }}"></div>
+                        <div data-point-map data-lat="{{ $spot->latitude }}" data-lng="{{ $spot->longitude }}" class="h-52" role="region" aria-label="Accident spot at {{ $spot->location_description }}"></div>
                     @endif
                     <dl class="grid gap-2 p-4 text-sm">
                         <div class="flex justify-between gap-2"><dt class="text-rs-muted">Case</dt><dd class="font-semibold">{{ $case->case_id }}</dd></div>
