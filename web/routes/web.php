@@ -101,4 +101,10 @@ Route::middleware(['auth', 'role:inspector'])->prefix('inspector')->name('inspec
 // IT officer (DFD 1.0)
 Route::middleware(['auth', 'role:it'])->prefix('it')->name('it.')->group(function () {
     Route::get('/users', [UserController::class, 'index'])->name('users');
+    Route::get('/users/new', [UserController::class, 'create'])->name('users.create');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
+    Route::patch('/users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::post('/users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status');
+    Route::post('/users/{user}/password', [UserController::class, 'resetPassword'])->name('users.password');
 });

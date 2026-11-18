@@ -19,7 +19,7 @@
             ['Repairs', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
         ],
         'it' => [
-            ['Users', 'it.users', 'users', 'it.users'],
+            ['Users', 'it.users', 'users', 'it.users*'],
         ],
         default => [],
     };

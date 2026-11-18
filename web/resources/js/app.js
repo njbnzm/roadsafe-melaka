@@ -260,6 +260,16 @@ function initFillFromSelect() {
     });
 }
 
+/* User form: staff details only apply to police, inspectors and IT officers, not public accounts. */
+function initRoleFields() {
+    const select = document.querySelector('[data-role-select]');
+    const staff = document.querySelector('[data-staff-fields]');
+    if (!select || !staff) return;
+    const sync = () => { staff.hidden = select.value === 'ROL0001'; };
+    select.addEventListener('change', sync);
+    sync();
+}
+
 /* Mobile navigation toggle. */
 function initNavToggle() {
     document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
@@ -280,4 +290,5 @@ initSubmitting();
 initCrewLeader();
 initGeolocateButtons();
 initFillFromSelect();
+initRoleFields();
 initNavToggle();

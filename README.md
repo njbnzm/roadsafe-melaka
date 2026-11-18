@@ -39,13 +39,13 @@ ai/         Python hotspot and recurrence model (see ai/README.md)
 | Public | Home, sign in, create account, report an accident (map pin and photo), My reports, accident hotspot map | Report (SQL Server), Case (MySQL), User (MySQL) |
 | Traffic Police | Dashboard; report queue; verify (opens a case) or reject; cases with status, investigation log, officers, people, vehicles, evidence and statements; patrols planned from accident hotspots, with crew, start and complete; violations from patrols or cases, with evidence and outcomes | All five |
 | Road Inspector | Dashboard; inspections (schedule for open cases or routine checks, start, complete); hazards with photos; repair orders to agencies and their progress | Inspection (PostgreSQL), Case (MySQL), Report (SQL Server) |
-| IT Officer | User list with role filter and search | User (MySQL) |
+| IT Officer | Users with role, status and search filters; add accounts (staff get a job title and agency); edit details and role; suspend or restore (suspended users are signed out on their next click); set a new password; each user's activity in the other databases | User (MySQL), plus a read of each other database |
 
 Verifying a report writes to two servers in one step: the case in MySQL and the verification in SQL Server.
 
 The hotspot map (public, police and inspector) shows risk zones from the Python model in `ai/`, which reads three databases and writes to a fourth.
 
-Still to build: user editing for the IT officer.
+Every module in the proposal now has its pages. Next: load the scripts on the team's real servers, fill in `web/.env`, and run the site against them.
 
 ## Status
 
