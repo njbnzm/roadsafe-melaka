@@ -1,0 +1,133 @@
+import './bootstrap';
+import L from 'leaflet';
+
+const MELAKA = [2.25, 102.25];
+const BRAND = { navy: '#13294b', amber: '#f2b705' };
+
+function tiles(map) {
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+}
+
+function pin(latlng) {
+    return L.circleMarker(latlng, {
+        radius: 10, color: BRAND.navy, weight: 3, fillColor: BRAND.amber, fillOpacity: 1,
+    });
+}
+
+/* Report form: click the map, use the phone's location, or type coordinates. All three stay in sync. */
+function initReportMap() {
+    const el = document.getElementById('report-map');
+    if (!el) return;
+
+    const lat = document.getElementById('latitude');
+    const lng = document.getElementById('longitude');
+    const status = document.getElementById('location-status');
+    const map = L.map(el, { scrollWheelZoom: false }).setView(MELAKA, 11);
+    tiles(map);
+    let marker = null;
+
+    const place = (latlng, pan = true) => {
+        if (marker) marker.setLatLng(latlng);
+        else marker = pin(latlng).addTo(map);
+        if (pan) map.setView(latlng, Math.max(map.getZoom(), 15));
+    };
+    const write = (latlng) => {
+        lat.value = latlng.lat.toFixed(7);
+        lng.value = latlng.lng.toFixed(7);
+    };
+
+    if (lat.value && lng.value) place([+lat.value, +lng.value]);
+
+    map.on('click', (e) => {
+        place(e.latlng, false);
+        write(e.latlng);
+        status.textContent = 'Location pinned on the map.';
+    });
+
+    [lat, lng].forEach((input) => input.addEventListener('change', () => {
+        const a = parseFloat(lat.value);
+        const b = parseFloat(lng.value);
+        if (Number.isFinite(a) && Number.isFinite(b)) place([a, b]);
+    }));
+
+    document.getElementById('use-location')?.addEventListener('click', (e) => {
+        const button = e.currentTarget;
+        if (!navigator.geolocation) {
+            status.textContent = 'This browser cannot share its location. Tap the map instead.';
+            return;
+        }
+        button.disabled = true;
+        status.textContent = 'Finding your location...';
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const latlng = L.latLng(pos.coords.latitude, pos.coords.longitude);
+                place(latlng);
+                write(latlng);
+                status.textContent = 'Location found. Drag the map or tap to adjust.';
+                button.disabled = false;
+            },
+            () => {
+                status.textContent = 'Location was not shared. Tap the map or type the coordinates instead.';
+                button.disabled = false;
+            },
+            { enableHighAccuracy: true, timeout: 10000 },
+        );
+    });
+}
+
+/* Read-only map showing one point, e.g. on a report's detail page. */
+function initPointMaps() {
+    document.querySelectorAll('[data-point-map]').forEach((el) => {
+        const latlng = [parseFloat(el.dataset.lat), parseFloat(el.dataset.lng)];
+        const map = L.map(el, { scrollWheelZoom: false }).setView(latlng, 15);
+        tiles(map);
+        pin(latlng).addTo(map);
+    });
+}
+
+/* Native <dialog>: Escape closes it, focus returns to the button that opened it. */
+function initDialogs() {
+    document.querySelectorAll('[data-dialog-open]').forEach((button) => {
+        const dialog = document.getElementById(button.dataset.dialogOpen);
+        if (!dialog) return;
+        button.addEventListener('click', () => dialog.showModal());
+        dialog.addEventListener('close', () => button.focus());
+    });
+    document.querySelectorAll('[data-dialog-close]').forEach((button) => {
+        button.addEventListener('click', () => button.closest('dialog')?.close());
+    });
+}
+
+/* Disable a form's submit button while it posts, so it cannot be sent twice. */
+function initSubmitting() {
+    document.querySelectorAll('form[data-submitting]').forEach((form) => {
+        form.addEventListener('submit', () => {
+            const button = form.querySelector('[type="submit"]');
+            if (!button) return;
+            button.disabled = true;
+            button.dataset.label = button.textContent;
+            button.querySelector('[data-label]')?.replaceChildren(form.dataset.submitting);
+        });
+    });
+}
+
+/* Mobile navigation toggle. */
+function initNavToggle() {
+    document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
+        const target = document.getElementById(button.getAttribute('aria-controls'));
+        button.addEventListener('click', () => {
+            const open = button.getAttribute('aria-expanded') === 'true';
+            button.setAttribute('aria-expanded', String(!open));
+            target.classList.toggle('hidden', open);
+        });
+    });
+}
+
+initReportMap();
+initPointMaps();
+initDialogs();
+initSubmitting();
+initNavToggle();

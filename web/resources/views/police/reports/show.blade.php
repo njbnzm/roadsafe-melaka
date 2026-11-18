@@ -1,0 +1,116 @@
+@php
+    use Illuminate\Support\Carbon;
+    $submitted = Carbon::parse($report->date_submitted);
+@endphp
+<x-layouts.portal :title="$report->report_id" :heading="'Report '.$report->report_id" :subheading="$report->report_type.' · sent '.$submitted->format('j M Y, g:i a')">
+    <p class="-mt-3 mb-5"><a href="{{ route('police.reports.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
+        <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to reports</a></p>
+
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+        <div class="grid content-start gap-6">
+            <section class="card" aria-labelledby="details-heading">
+                <div class="card-head">
+                    <h2 id="details-heading">What the reporter said</h2>
+                    <x-status-badge :status="$report->status" />
+                </div>
+                <div class="p-4">
+                    <p class="whitespace-pre-line [overflow-wrap:anywhere]">{{ $report->statement }}</p>
+                    <dl class="mt-5 grid gap-4 border-t border-rs-line pt-4 text-sm sm:grid-cols-2">
+                        <div><dt class="text-rs-muted">Reporter</dt><dd class="font-semibold">{{ $report->reporter_name }}</dd></div>
+                        <div><dt class="text-rs-muted">Contact</dt><dd><a href="tel:{{ preg_replace('/[^0-9+]/', '', $report->reporter_contact) }}" class="font-semibold text-rs-blue underline">{{ $report->reporter_contact }}</a></dd></div>
+                        <div><dt class="text-rs-muted">Sent from account</dt><dd>{{ $report->user_id }}@if ($reporterAccount) · {{ $reporterAccount }}@endif</dd></div>
+                        <div><dt class="text-rs-muted">Location</dt><dd>{{ $report->location_description }}</dd></div>
+                    </dl>
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="photos-heading">
+                <div class="card-head"><h2 id="photos-heading">Photos and files</h2><span class="source-tag">Case database, MySQL</span></div>
+                @if ($evidenceError)
+                    <x-db-error :message="$evidenceError" />
+                @elseif ($evidence->isEmpty())
+                    <p class="p-4 text-sm text-rs-muted">The reporter did not attach a photo.</p>
+                @else
+                    <ul class="grid gap-3 p-4 sm:grid-cols-2">
+                        @foreach ($evidence as $item)
+                            <li class="rounded-md border border-rs-line p-3 text-sm">
+                                <a href="{{ route('police.evidence', $item->evidence_id) }}" target="_blank" rel="noopener" class="font-semibold text-rs-blue underline">
+                                    {{ $item->evidence_id }}: {{ $item->description ?: basename($item->file_path) }}<span class="sr-only"> (opens in a new tab)</span></a>
+                                <p class="text-rs-muted">{{ $item->evidence_stage }} stage · {{ Carbon::parse($item->upload_date)->format('j M Y') }}</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+        </div>
+
+        <div class="grid content-start gap-6">
+            <section class="card overflow-hidden" aria-labelledby="map-heading">
+                <div class="card-head"><h2 id="map-heading">Pinned location</h2></div>
+                <div data-point-map data-lat="{{ $report->latitude }}" data-lng="{{ $report->longitude }}" class="h-64"
+                     role="img" aria-label="Map pin at {{ $report->latitude }}, {{ $report->longitude }}"></div>
+                <p class="px-4 py-3 text-sm tabular-nums text-rs-muted">{{ number_format((float) $report->latitude, 6) }}, {{ number_format((float) $report->longitude, 6) }}</p>
+            </section>
+
+            @if ($report->status === 'Pending')
+                <section class="card p-4" aria-labelledby="decision-heading">
+                    <h2 id="decision-heading" class="font-semibold">Your decision</h2>
+                    <p class="mt-1 text-sm text-rs-muted">Verifying opens a case in the Case database and assigns it to you.
+                        Rejecting closes the report with no case.</p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <button type="button" class="btn btn-primary" data-dialog-open="verify-dialog"><x-lucide-check aria-hidden="true" />Verify and open case</button>
+                        <button type="button" class="btn btn-outline" data-dialog-open="reject-dialog"><x-lucide-x aria-hidden="true" />Reject</button>
+                    </div>
+                </section>
+            @else
+                <section class="card p-4" aria-labelledby="outcome-heading">
+                    <h2 id="outcome-heading" class="font-semibold">Outcome</h2>
+                    <p class="mt-1 text-sm">{{ $report->status }} on {{ Carbon::parse($report->verification_date)->format('j M Y, g:i a') }}.</p>
+                    @if ($report->case_id)
+                        @if ($caseError)
+                            <p class="mt-2 text-sm text-rs-red">Case {{ $report->case_id }}: {{ $caseError }}</p>
+                        @elseif ($case)
+                            <dl class="mt-3 grid gap-2 border-t border-rs-line pt-3 text-sm">
+                                <div class="flex justify-between gap-2"><dt class="text-rs-muted">Case</dt><dd class="font-bold text-rs-navy">{{ $case->case_id }}</dd></div>
+                                <div class="flex justify-between gap-2"><dt class="text-rs-muted">Name</dt><dd class="text-right">{{ $case->case_name }}</dd></div>
+                                <div class="flex justify-between gap-2"><dt class="text-rs-muted">Status</dt><dd><x-status-badge :status="$case->case_status_name" /></dd></div>
+                            </dl>
+                        @endif
+                    @endif
+                </section>
+            @endif
+        </div>
+    </div>
+
+    @if ($report->status === 'Pending')
+        <dialog id="verify-dialog" aria-labelledby="verify-title" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-[14px] p-0 backdrop:bg-rs-ink/60">
+            <form method="POST" action="{{ route('police.reports.verify', $report->report_id) }}" class="grid gap-4 p-5" data-submitting="Opening case...">
+                @csrf
+                <h2 id="verify-title" class="text-lg font-semibold">Verify {{ $report->report_id }} and open a case</h2>
+                <div class="field">
+                    <label for="case_name">Case name</label>
+                    <input id="case_name" name="case_name" type="text" required maxlength="200" class="input"
+                           value="{{ old('case_name', $report->report_type.' at '.\Illuminate\Support\Str::before($report->location_description, ',')) }}">
+                    <p class="field-help">Shown to officers and to the reporter. You can edit it.</p>
+                </div>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary"><span data-label>Verify and open case</span></button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="reject-dialog" aria-labelledby="reject-title" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-[14px] p-0 backdrop:bg-rs-ink/60">
+            <form method="POST" action="{{ route('police.reports.reject', $report->report_id) }}" class="grid gap-4 p-5" data-submitting="Rejecting...">
+                @csrf
+                <h2 id="reject-title" class="text-lg font-semibold">Reject {{ $report->report_id }}?</h2>
+                <p>Use this for duplicates, false reports, or accidents outside Melaka. The reporter will see "Rejected", and no case is opened.
+                    This cannot be undone from RoadSafe.</p>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <button type="button" class="btn btn-outline" data-dialog-close>Keep it pending</button>
+                    <button type="submit" class="btn btn-danger"><span data-label>Reject report</span></button>
+                </div>
+            </form>
+        </dialog>
+    @endif
+</x-layouts.portal>

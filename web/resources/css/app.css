@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source "../**/*.blade.php";
+@source "../**/*.js";
+
+/*
+ * RoadSafe tokens, from design/MASTER.md.
+ * Navy carries the brand, amber marks the one main action per screen, red is danger only.
+ */
+@theme {
+    --font-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Lexend', ui-sans-serif, system-ui, sans-serif;
+
+    --color-rs-navy: #13294b;
+    --color-rs-navy-700: #1c3a66;
+    --color-rs-navy-600: #2e4468;
+    --color-rs-navy-200: #afc0d8;
+    --color-rs-amber: #f2b705;
+    --color-rs-amber-600: #dca604;
+    --color-rs-amber-100: #fef5d6;
+    --color-rs-amber-ink: #8a5a00;
+    --color-rs-red: #b3261e;
+    --color-rs-red-700: #962019;
+    --color-rs-red-100: #fbe7e5;
+    --color-rs-green: #15803d;
+    --color-rs-green-100: #dcfce7;
+    --color-rs-blue: #1d4ed8;
+    --color-rs-blue-100: #dbeafe;
+    --color-rs-orange: #c2410c;
+    --color-rs-ink: #0f172a;
+    --color-rs-muted: #5b6778;
+    --color-rs-line: #e2e7ee;
+    --color-rs-canvas: #f4f6f9;
+}
+
+@layer base {
+    html {
+        font-family: var(--font-sans);
+        color: var(--color-rs-ink);
+        background: var(--color-rs-canvas);
+        -webkit-text-size-adjust: 100%;
+    }
+
+    h1, h2, h3 {
+        font-family: var(--font-display);
+        line-height: 1.2;
+        text-wrap: balance;
+    }
+
+    a[href], button:not(:disabled), summary, select, label[for], [role='button'],
+    input[type='checkbox'], input[type='radio'], input[type='file'] {
+        cursor: pointer;
+    }
+
+    button:disabled, input:disabled, select:disabled {
+        cursor: not-allowed;
+    }
+
+    :focus-visible {
+        outline: 3px solid var(--color-rs-blue);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, ::before, ::after {
+            transition: none !important;
+            animation: none !important;
+        }
+    }
+}
+
+@layer components {
+    /* Buttons: 44px tall for touch. One .btn-accent per screen. */
+    .btn {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-4 text-[15px] font-semibold transition-colors;
+    }
+    .btn svg { @apply size-[18px] shrink-0; }
+    .btn:disabled { @apply opacity-50; }
+    .btn-accent { @apply bg-rs-amber text-rs-ink hover:bg-rs-amber-600 active:bg-rs-amber-ink active:text-white; }
+    .btn-primary { @apply bg-rs-navy text-white hover:bg-rs-navy-700 active:bg-rs-ink; }
+    .btn-outline { @apply border-[#c5cedb] bg-white text-rs-navy hover:border-rs-navy active:bg-rs-canvas; }
+    .btn-danger { @apply bg-rs-red text-white hover:bg-rs-red-700 active:bg-rs-ink; }
+    /* Smaller on desktop only; touch screens keep the 44px target. */
+    .btn-sm { @apply min-h-11 px-3 text-sm lg:min-h-9; }
+
+    /* Status badges follow the workflow in the DFD. Text always carries the meaning; colour supports it. */
+    .badge {
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-semibold;
+    }
+    .badge::before { content: ''; @apply size-[7px] rounded-full bg-current; }
+    .badge-pending { @apply bg-rs-amber-100 text-rs-amber-ink; }
+    .badge-verified { @apply bg-rs-green-100 text-rs-green; }
+    .badge-progress { @apply bg-rs-blue-100 text-rs-blue; }
+    .badge-closed { @apply bg-[#eef1f5] text-[#475569]; }
+    .badge-rejected { @apply bg-rs-red-100 text-rs-red; }
+
+    .card { @apply rounded-[10px] border border-rs-line bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]; }
+    .card-head { @apply flex flex-wrap items-center justify-between gap-2 border-b border-rs-line px-4 py-3.5; }
+    .card-head h2 { @apply text-base font-semibold; }
+
+    .field { @apply grid gap-1.5; }
+    .field > label, .field > .label { @apply text-sm font-semibold; }
+    .field-help { @apply text-[13px] text-rs-muted; }
+    .field-error { @apply text-[13px] font-semibold text-rs-red; }
+    .input {
+        @apply min-h-11 w-full rounded-md border border-[#c5cedb] bg-white px-3 text-base text-rs-ink;
+    }
+    textarea.input { @apply py-2.5 leading-normal; }
+    .input:focus { @apply border-rs-blue outline-3 outline-offset-0 outline-rs-blue/25; }
+    .input[aria-invalid='true'] { @apply border-rs-red; }
+
+    .table-wrap { @apply overflow-x-auto; }
+    .data-table { @apply w-full border-collapse text-sm; }
+    .data-table th {
+        @apply whitespace-nowrap bg-[#f8fafc] px-4 py-2.5 text-left text-xs font-semibold text-rs-muted;
+    }
+    .data-table td { @apply border-t border-rs-line px-4 py-3 align-middle; }
+    .data-table tbody tr:hover { @apply bg-[#f8fafc]; }
+    .data-table .id { @apply whitespace-nowrap font-bold tabular-nums text-rs-navy; }
+
+    /* Identity motif: the dashed amber centre line from the logo, used to mark page titles. */
+    .lane-line {
+        @apply h-1 w-20 rounded-full;
+        background: repeating-linear-gradient(90deg, var(--color-rs-amber) 0 18px, transparent 18px 28px);
+    }
+
+    .notice { @apply flex gap-3 rounded-md border px-4 py-3 text-sm; }
+    .notice svg { @apply mt-0.5 size-5 shrink-0; }
+    .notice-error { @apply border-rs-red/30 bg-rs-red-100 text-rs-red-700; }
+    .notice-success { @apply border-rs-green/30 bg-rs-green-100 text-rs-green; }
+    .notice-info { @apply border-rs-blue/20 bg-rs-blue-100 text-rs-navy; }
+
+    .source-tag { @apply text-xs text-rs-muted; }
+}
+
+/* Leaflet maps inherit the page font and get a visible keyboard focus ring. */
+.leaflet-container { font-family: var(--font-sans); }
+.leaflet-container:focus-visible { outline: 3px solid var(--color-rs-blue); }

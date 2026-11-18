@@ -129,4 +129,42 @@ Members whose database is reached over ZeroTier also need to allow connections f
 - **SQL Server** (Accident Report): in SQL Server Configuration Manager, enable **TCP/IP** and set port **1433**, turn on **SQL Server and Windows Authentication mode**, create a SQL login for the website, and allow port 1433 in Windows Firewall.
 - **Exabytes MySQL** (User Management, Accident Case): in cPanel, open **Remote MySQL** and add the public IP of the laptop that runs the website.
 
-The website connections themselves are set in the Laravel `.env` file, which comes in the next part of the build.
+## Part 3: Run the website
+
+On the laptop that runs the site (after Part 1), from the repository root:
+
+```bash
+cd web
+```
+
+```bash
+composer install
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
+
+Copy `web/.env.example` to `web/.env`, then generate the app key:
+
+```bash
+php artisan key:generate
+```
+
+Open `web/.env` and fill in the five database sections: each member's host (ZeroTier IP, or the Exabytes hostname), database name, username and password. The comments in the file show which is which.
+
+Start the site:
+
+```bash
+php artisan serve
+```
+
+Open http://127.0.0.1:8000 and sign in with a test account from `database/README.md`.
+
+If one member's database is offline, the pages that need it show which database is not reachable, and every other page keeps working.
+
+To work on the website without the team's databases, see `docs/LOCAL-TESTING.md`.

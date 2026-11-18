@@ -27,13 +27,27 @@ Each module keeps its data in a different DBMS. The PHP site connects to all fiv
 ```
 database/   SQL scripts and dummy data for the five databases (see database/README.md)
 design/     Logo, colours and UI rules (see design/MASTER.md)
-docs/       Setup guide (see docs/SETUP.md)
+docs/       Setup guide (docs/SETUP.md) and local testing (docs/LOCAL-TESTING.md)
+web/        The Laravel 12 website
 ```
+
+## What the website does now
+
+| Who | Pages | Databases used |
+|---|---|---|
+| Public | Home, sign in, create account, report an accident (map pin and photo), My reports | Report (SQL Server), Case (MySQL), User (MySQL) |
+| Traffic Police | Dashboard, report queue with search, report detail, verify (opens a case) or reject | All five |
+| Road Inspector | Dashboard: upcoming inspections, open repairs | Inspection (PostgreSQL), Case (MySQL) |
+| IT Officer | User list with role filter and search | User (MySQL) |
+
+Verifying a report writes to two servers in one step: the case in MySQL and the verification in SQL Server.
+
+Still to build: case management pages, patrol and violation pages, inspection forms, user editing for the IT officer, the hotspot map, and the Python prediction model.
 
 ## Status
 
 - Design: done
 - SQL scripts and dummy data: done, tested on PostgreSQL 18 and MariaDB 10.4. The SQL Server script has not been run yet.
 - PHP 8.4, Composer and the SQL Server PHP driver: installed on Najib's laptop (docs/SETUP.md, Part 1)
-- Laravel website: next
+- Laravel website: first part working (see the table above). Tested on local copies of the databases; not yet run against the team's real servers.
 
