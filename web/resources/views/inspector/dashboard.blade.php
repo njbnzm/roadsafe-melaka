@@ -14,7 +14,7 @@
 
         <div class="mt-6 grid gap-6 xl:grid-cols-2">
             <section class="card" aria-labelledby="upcoming-heading">
-                <div class="card-head"><h2 id="upcoming-heading">Inspections today and coming up</h2></div>
+                <div class="card-head"><h2 id="upcoming-heading">Inspections today and coming up</h2><a href="{{ route('inspector.inspections.create') }}" class="text-sm font-semibold text-rs-blue underline">Schedule one</a></div>
                 @if ($data['upcoming']->isEmpty())
                     <p class="p-6 text-center text-rs-muted">No inspections are scheduled.</p>
                 @else
@@ -23,7 +23,7 @@
                             <li class="border-t border-rs-line py-3 first:border-t-0">
                                 <div class="flex items-start justify-between gap-3">
                                     <div class="min-w-0">
-                                        <p class="font-semibold">{{ $item->location_area }}</p>
+                                        <a href="{{ route('inspector.inspections.show', $item->schedule_id) }}" class="font-semibold text-rs-blue underline">{{ $item->location_area }}</a>
                                         <p class="text-sm text-rs-muted">{{ $item->schedule_id }} · {{ Carbon::parse($item->inspection_date)->format('D j M, g:i a') }}</p>
                                         @if ($item->case_id)
                                             <p class="text-sm">For case {{ $item->case_id }}@if (isset($cases[$item->case_id])): {{ $cases[$item->case_id] }}@endif</p>
@@ -40,7 +40,7 @@
             </section>
 
             <section class="card" aria-labelledby="actions-heading">
-                <div class="card-head"><h2 id="actions-heading">Repairs not finished, most severe first</h2></div>
+                <div class="card-head"><h2 id="actions-heading">Repairs not finished, most severe first</h2><a href="{{ route('inspector.actions') }}" class="text-sm font-semibold text-rs-blue underline">All repairs</a></div>
                 @if ($data['openActions']->isEmpty())
                     <p class="p-6 text-center text-rs-muted">Every recorded hazard has been fixed.</p>
                 @else

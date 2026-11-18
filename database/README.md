@@ -59,7 +59,16 @@ All dummy accounts share the password `RoadSafe#2026`. They exist only in the du
 | `kumaran.inspector@example.com` | Road Inspector |
 | `huda.inspector@example.com` | Road Inspector |
 
-The 13 public accounts (`USR0008` to `USR0020`) have generated emails; see `user_mysql/02_dummy_data.sql`. `USR0020` is suspended, to test the blocked-login message.
+Public accounts:
+
+| Email | Status |
+|---|---|
+| `nurul.ain@example.com` | Active |
+| `lim.weijie@example.com` | Active |
+| `deepa.m@example.com` | Active |
+| `ahmad.faiz@example.com` | Active |
+| `tan.meiling@example.com` | Active |
+| `kavitha.s@example.com` | Suspended, to show the blocked sign-in message |
 
 ## Column conventions
 
@@ -136,7 +145,7 @@ One ERD choice to know about: `INVOLVED_VEHICLE` uses the plate number as its ke
 
 ## About the dummy data
 
-`tools/generate_dummy_data.py` writes every `02_dummy_data.sql` file. The data covers November 2024 to November 2026: 150 accident reports at 15 real Melaka roads, 116 cases, 62 inspections and 36 enforcement activities. Some roads get far more accidents than others, so the hotspot model has clusters to find.
+`tools/generate_dummy_data.py` writes every `02_dummy_data.sql` file. The data covers November 2025 to November 2026: 46 accident reports on 8 real Melaka roads, 32 cases, about 20 inspections and 13 enforcement activities. It is kept small so the pages and the map read clearly in a demo. Some roads get far more accidents than others, so the hotspot model has clusters to find.
 
 All people, phone numbers, plates and statements are made up. The roads and districts are real; the coordinates are approximate.
 

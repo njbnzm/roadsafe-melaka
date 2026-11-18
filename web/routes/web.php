@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Inspector\DashboardController as InspectorDashboard;
+use App\Http\Controllers\Inspector\InspectionController as Inspections;
 use App\Http\Controllers\It\UserController;
 use App\Http\Controllers\Police\CaseController as PoliceCases;
 use App\Http\Controllers\Police\DashboardController as PoliceDashboard;
@@ -81,6 +82,16 @@ Route::middleware(['auth', 'role:police'])->prefix('police')->name('police.')->g
 // Road inspectors (DFD 4.0)
 Route::middleware(['auth', 'role:inspector'])->prefix('inspector')->name('inspector.')->group(function () {
     Route::get('/', InspectorDashboard::class)->name('dashboard');
+    Route::get('/inspections', [Inspections::class, 'index'])->name('inspections.index');
+    Route::get('/inspections/new', [Inspections::class, 'create'])->name('inspections.create');
+    Route::post('/inspections', [Inspections::class, 'store'])->name('inspections.store');
+    Route::get('/inspections/{inspection}', [Inspections::class, 'show'])->name('inspections.show');
+    Route::post('/inspections/{inspection}/status', [Inspections::class, 'updateStatus'])->name('inspections.status');
+    Route::post('/inspections/{inspection}/hazards', [Inspections::class, 'addHazard'])->name('inspections.hazards');
+    Route::get('/hazards/{hazard}/photo', [Inspections::class, 'hazardPhoto'])->name('hazards.photo');
+    Route::post('/hazards/{hazard}/actions', [Inspections::class, 'addAction'])->name('hazards.actions');
+    Route::get('/repairs', [Inspections::class, 'actions'])->name('actions');
+    Route::patch('/repairs/{action}', [Inspections::class, 'updateAction'])->name('actions.update');
 });
 
 // IT officer (DFD 1.0)

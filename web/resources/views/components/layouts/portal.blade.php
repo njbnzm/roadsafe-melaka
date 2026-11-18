@@ -13,6 +13,8 @@
         ],
         'inspector' => [
             ['Dashboard', 'inspector.dashboard', 'layout-dashboard', 'inspector.dashboard'],
+            ['Inspections', 'inspector.inspections.index', 'clipboard-check', 'inspector.inspections.*'],
+            ['Repairs', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
         ],
         'it' => [
             ['Users', 'it.users', 'users', 'it.users'],

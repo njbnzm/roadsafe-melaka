@@ -20,7 +20,7 @@ class ReportPhotoTest extends TestCase
     public function test_report_with_photo_is_written_to_report_and_case_databases(): void
     {
         Storage::fake('local');
-        $user = User::where('email', 'deepa.muniandy14@example.com')->firstOrFail();
+        $user = User::where('email', 'deepa.m@example.com')->firstOrFail();
 
         $response = $this->actingAs($user)->post(route('reports.store'), [
             'reporter_name' => $user->full_name,
@@ -45,7 +45,7 @@ class ReportPhotoTest extends TestCase
 
     public function test_point_outside_melaka_is_rejected(): void
     {
-        $user = User::where('email', 'deepa.muniandy14@example.com')->firstOrFail();
+        $user = User::where('email', 'deepa.m@example.com')->firstOrFail();
 
         $this->actingAs($user)->post(route('reports.store'), [
             'reporter_name' => 'Test', 'reporter_contact' => '012-345 6789', 'report_type' => 'Motorcycle skid',

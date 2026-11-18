@@ -68,7 +68,7 @@ class PortalPagesTest extends TestCase
 
     public function test_public_user_sees_own_reports_only(): void
     {
-        $public = $this->user('deepa.muniandy14@example.com');
+        $public = $this->user('deepa.m@example.com');
 
         $this->actingAs($public)->get(route('reports.mine'))->assertOk()->assertSee('My reports');
         $this->actingAs($public)->get(route('reports.create'))->assertOk()->assertSee('Pin the exact spot');

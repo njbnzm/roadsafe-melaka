@@ -19,7 +19,7 @@ from pathlib import Path
 
 SEED = 14
 TODAY = dt.datetime(2026, 11, 17, 18, 0)
-HISTORY_START = dt.datetime(2024, 11, 1)
+HISTORY_START = dt.datetime(2025, 11, 1)
 
 # bcrypt hash of the shared test password listed in database/README.md
 PASSWORD_HASH = "$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa"
@@ -137,6 +137,16 @@ STAFF = [
     (7, "Nurul Huda Kamal", "huda.inspector", 3, "Road Inspector", 2),
 ]
 POLICE_IDS = [2, 3, 4, 5]
+
+# user_id, full name, email prefix, account status. One is suspended to show the blocked sign-in.
+PUBLIC = [
+    (8, "Nurul Ain Rosli", "nurul.ain", "Active"),
+    (9, "Lim Wei Jie", "lim.weijie", "Active"),
+    (10, "Deepa Muniandy", "deepa.m", "Active"),
+    (11, "Ahmad Faiz Ismail", "ahmad.faiz", "Active"),
+    (12, "Tan Mei Ling", "tan.meiling", "Active"),
+    (13, "Kavitha Salleh", "kavitha.s", "Suspended"),
+]
 INSPECTOR_IDS = [6, 7]
 
 FIRST_NAMES = [
@@ -162,21 +172,14 @@ class Site:
 
 
 SITES = [
-    Site("Jalan Ayer Keroh", "near MITC", "Melaka Tengah", 2.2668, 102.2797, 14, "Majlis Perbandaran Hang Tuah Jaya"),
-    Site("Lebuh AMJ", "Batu Berendam", "Melaka Tengah", 2.2453, 102.2556, 12, "JKR Melaka"),
-    Site("Jalan Klebang", "Klebang Besar", "Melaka Tengah", 2.2180, 102.2000, 7, "Majlis Bandaraya Melaka Bersejarah"),
-    Site("Jalan Hang Tuah", "Bandar Hilir", "Melaka Tengah", 2.1990, 102.2490, 6, "Majlis Bandaraya Melaka Bersejarah"),
-    Site("Ayer Keroh Toll Plaza exit", "Ayer Keroh", "Melaka Tengah", 2.2930, 102.2960, 6, "PLUS Malaysia"),
-    Site("Jalan Tengkera", "Tengkera", "Melaka Tengah", 2.2050, 102.2330, 5, "Majlis Bandaraya Melaka Bersejarah"),
-    Site("Jalan Bukit Baru", "Bukit Baru", "Melaka Tengah", 2.2230, 102.2560, 5, "Majlis Bandaraya Melaka Bersejarah"),
-    Site("Jalan Melaka-Muar", "Umbai", "Melaka Tengah", 2.1720, 102.3240, 4, "JKR Melaka"),
-    Site("Jalan Duyong", "Duyong", "Melaka Tengah", 2.2120, 102.2790, 3, "Majlis Bandaraya Melaka Bersejarah"),
-    Site("Simpang Ampat", "Simpang Ampat", "Alor Gajah", 2.4060, 102.1720, 8, "Majlis Perbandaran Alor Gajah"),
-    Site("Jalan Alor Gajah-Lendu", "Lendu", "Alor Gajah", 2.3720, 102.2150, 5, "JKR Melaka"),
-    Site("Jalan Masjid Tanah", "Masjid Tanah", "Alor Gajah", 2.3480, 102.1110, 4, "Majlis Perbandaran Alor Gajah"),
-    Site("Jalan Jasin-Bemban", "Bemban", "Jasin", 2.2960, 102.3830, 6, "JKR Melaka"),
-    Site("Jalan Merlimau", "Merlimau", "Jasin", 2.1480, 102.4300, 3, "Majlis Perbandaran Jasin"),
-    Site("Jalan Jasin", "Jasin town", "Jasin", 2.3090, 102.4300, 2, "Majlis Perbandaran Jasin"),
+    Site("Jalan Ayer Keroh", "near MITC", "Melaka Tengah", 2.2668, 102.2797, 10, "Majlis Perbandaran Hang Tuah Jaya"),
+    Site("Lebuh AMJ", "Batu Berendam", "Melaka Tengah", 2.2453, 102.2556, 8, "JKR Melaka"),
+    Site("Simpang Ampat", "Simpang Ampat", "Alor Gajah", 2.4060, 102.1720, 6, "Majlis Perbandaran Alor Gajah"),
+    Site("Jalan Klebang", "Klebang Besar", "Melaka Tengah", 2.2180, 102.2000, 4, "Majlis Bandaraya Melaka Bersejarah"),
+    Site("Jalan Hang Tuah", "Bandar Hilir", "Melaka Tengah", 2.1990, 102.2490, 3, "Majlis Bandaraya Melaka Bersejarah"),
+    Site("Ayer Keroh Toll Plaza exit", "Ayer Keroh", "Melaka Tengah", 2.2930, 102.2960, 3, "PLUS Malaysia"),
+    Site("Jalan Jasin-Bemban", "Bemban", "Jasin", 2.2960, 102.3830, 3, "JKR Melaka"),
+    Site("Jalan Masjid Tanah", "Masjid Tanah", "Alor Gajah", 2.3480, 102.1110, 2, "Majlis Perbandaran Alor Gajah"),
 ]
 
 REPORT_TYPES = {
@@ -295,14 +298,9 @@ def build_users():
         created = dt.datetime(2024, 10, 1, 9, 0) + dt.timedelta(days=user_id)
         users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), "Active", created, role_id))
     public = []
-    for user_id in range(8, 21):
-        name = person_name()
-        while any(name == u[1] for u in users):
-            name = person_name()
-        created = HISTORY_START - dt.timedelta(days=20) + dt.timedelta(days=rng.randint(0, 300))
-        status = "Suspended" if user_id == 20 else "Active"
-        email = name.lower().replace(" ", ".") + f"{user_id}@example.com"
-        users.append((user_id, name, email, PASSWORD_HASH, phone(), status, created, 1))
+    for user_id, name, prefix, status in PUBLIC:
+        created = HISTORY_START - dt.timedelta(days=30) + dt.timedelta(days=rng.randint(0, 120))
+        users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), status, created, 1))
         public.append(user_id)
     staff_rows = [(uid, job, org, "Active") for uid, _, _, _, job, org in STAFF]
     return users, staff_rows, public
@@ -316,9 +314,9 @@ def build_reports_and_cases(users, public_ids):
 
     span_days = (TODAY - dt.timedelta(days=12) - HISTORY_START).days
     moments = [accident_time((HISTORY_START + dt.timedelta(days=rng.randint(0, span_days))).date())
-               for _ in range(138)]
+               for _ in range(40)]
     moments += [before_today(accident_time((TODAY - dt.timedelta(days=rng.randint(0, 11))).date()))
-                for _ in range(12)]
+                for _ in range(6)]
     moments.sort()
 
     reports, locations, verifies = [], [], []
@@ -459,9 +457,9 @@ def build_inspections(meta, cases):
 
     picks = [(m[1], m[3], case_by_id[m[3]][2]) for m in meta
              if m[3] and m[1].weight >= 5 and rng.random() < 0.45]
-    for _ in range(10):   # routine inspections not tied to a case
+    for _ in range(3):   # routine inspections not tied to a case
         site = rng.choice(SITES)
-        picks.append((site, None, HISTORY_START + dt.timedelta(days=rng.randint(10, 740))))
+        picks.append((site, None, HISTORY_START + dt.timedelta(days=rng.randint(10, 360))))
     picks.sort(key=lambda p: p[2])
 
     for site, case_id, base in picks:
@@ -518,8 +516,8 @@ def build_enforcement(cases, persons, meta):
     violation_id = evidence_id = outcome_id = 0
     site_weights = {s: s.weight for s in SITES}
 
-    starts = sorted(HISTORY_START + dt.timedelta(days=rng.randint(20, 735)) for _ in range(32))
-    starts += [TODAY + dt.timedelta(days=d) for d in (2, 5, 9, 13)]   # upcoming, still planned
+    starts = sorted(HISTORY_START + dt.timedelta(days=rng.randint(20, 360)) for _ in range(10))
+    starts += [TODAY + dt.timedelta(days=d) for d in (2, 6, 10)]   # upcoming, still planned
     for activity_id, day in enumerate(starts, start=1):
         site = pick_weighted(site_weights)
         atype = rng.choices(list(ACTIVITY_LENGTH_HOURS), weights=[4, 3, 3, 1])[0]
@@ -543,7 +541,7 @@ def build_enforcement(cases, persons, meta):
 
         if status != "Completed" or atype == "Awareness campaign":
             continue
-        for _ in range(rng.randint(2, 6)):
+        for _ in range(rng.randint(1, 3)):
             violation_id += 1
             vtype = rng.choices([1, 2, 3, 4, 5, 6, 7, 8], weights=[8, 3, 4, 4, 3, 2, 2, 1])[0]
             when = start + dt.timedelta(minutes=rng.randint(10, ACTIVITY_LENGTH_HOURS[atype] * 60 - 10))

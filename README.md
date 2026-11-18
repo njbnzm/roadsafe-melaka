@@ -37,12 +37,12 @@ web/        The Laravel 12 website
 |---|---|---|
 | Public | Home, sign in, create account, report an accident (map pin and photo), My reports | Report (SQL Server), Case (MySQL), User (MySQL) |
 | Traffic Police | Dashboard; report queue; verify (opens a case) or reject; cases with status, investigation log, officers, people, vehicles, evidence and statements; patrols planned from accident hotspots, with crew, start and complete; violations from patrols or cases, with evidence and outcomes | All five |
-| Road Inspector | Dashboard: upcoming inspections, open repairs | Inspection (PostgreSQL), Case (MySQL) |
+| Road Inspector | Dashboard; inspections (schedule for open cases or routine checks, start, complete); hazards with photos; repair orders to agencies and their progress | Inspection (PostgreSQL), Case (MySQL), Report (SQL Server) |
 | IT Officer | User list with role filter and search | User (MySQL) |
 
 Verifying a report writes to two servers in one step: the case in MySQL and the verification in SQL Server.
 
-Still to build: inspection forms for road inspectors, user editing for the IT officer, the hotspot map, and the Python prediction model.
+Still to build: user editing for the IT officer, the hotspot map, and the Python prediction model.
 
 ## Status
 

@@ -23,7 +23,7 @@ class CaseManagementTest extends TestCase
     /** Sends a fresh report as a public user and verifies it, returning the new case ID. */
     private function newCase(): string
     {
-        $public = User::where('email', 'deepa.muniandy14@example.com')->firstOrFail();
+        $public = User::where('email', 'deepa.m@example.com')->firstOrFail();
         $this->actingAs($public)->post(route('reports.store'), [
             'reporter_name' => $public->full_name, 'reporter_contact' => $public->phone_number,
             'report_type' => 'Vehicle collision', 'road' => 'Jalan Hang Tuah', 'district' => 'Melaka Tengah',

@@ -140,6 +140,53 @@ function initCrewLeader() {
     sync();
 }
 
+/* "Use my current location" for plain latitude/longitude fields, e.g. a hazard found on site. */
+function initGeolocateButtons() {
+    document.querySelectorAll('[data-geolocate]').forEach((button) => {
+        const lat = document.getElementById(button.dataset.latInput);
+        const lng = document.getElementById(button.dataset.lngInput);
+        const status = document.getElementById(button.dataset.status);
+        button.addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                status.textContent = 'This browser cannot share its location. Type the coordinates instead.';
+                return;
+            }
+            button.disabled = true;
+            status.textContent = 'Finding your location...';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    lat.value = pos.coords.latitude.toFixed(7);
+                    lng.value = pos.coords.longitude.toFixed(7);
+                    status.textContent = 'Location filled in from this device.';
+                    button.disabled = false;
+                },
+                () => {
+                    status.textContent = 'Location was not shared. Type the coordinates instead.';
+                    button.disabled = false;
+                },
+                { enableHighAccuracy: true, timeout: 10000 },
+            );
+        });
+    });
+}
+
+/* A select whose options carry data-location fills a text field, unless the user typed their own. */
+function initFillFromSelect() {
+    document.querySelectorAll('select[data-fills]').forEach((select) => {
+        const target = document.getElementById(select.dataset.fills);
+        let lastFilled = '';
+        const fill = () => {
+            const value = select.selectedOptions[0]?.dataset.location ?? '';
+            if (target.value === '' || target.value === lastFilled) {
+                target.value = value;
+                lastFilled = value;
+            }
+        };
+        select.addEventListener('change', fill);
+        fill();
+    });
+}
+
 /* Mobile navigation toggle. */
 function initNavToggle() {
     document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
@@ -157,4 +204,6 @@ initPointMaps();
 initDialogs();
 initSubmitting();
 initCrewLeader();
+initGeolocateButtons();
+initFillFromSelect();
 initNavToggle();
