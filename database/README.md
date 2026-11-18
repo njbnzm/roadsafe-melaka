@@ -35,15 +35,18 @@ psql -U postgres -d roadsafe_inspection -f database/inspection_pgsql/02_dummy_da
 ```
 
 **PostgreSQL on the Ubuntu VM (Traffic Enforcement)**
+
+Run these from the folder that holds the `database/` folder. Use `<` rather than `-f`: with `-f`, the `postgres` user has to open the file itself, and it is not allowed into your home folder, so psql stops with "Permission denied". With `<`, your own shell opens the file and passes it in.
 ```bash
 sudo -u postgres createdb roadsafe_enforcement
 ```
 ```bash
-sudo -u postgres psql -d roadsafe_enforcement -f database/enforcement_pgsql/01_schema.sql
+sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enforcement_pgsql/01_schema.sql
 ```
 ```bash
-sudo -u postgres psql -d roadsafe_enforcement -f database/enforcement_pgsql/02_dummy_data.sql
+sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enforcement_pgsql/02_dummy_data.sql
 ```
+If `createdb` says the database already exists, that is fine; go on to the next command.
 
 ## Test accounts
 
