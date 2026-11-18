@@ -19,7 +19,8 @@
                 <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
             @else
                 <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $cases['open'] }}</p>
-                <p class="text-sm text-rs-muted">{{ $cases['awaitingEvidence'] }} waiting for evidence</p>
+                <p class="text-sm text-rs-muted">{{ $cases['awaitingEvidence'] }} waiting for evidence ·
+                    <a href="{{ route('police.cases.index', ['scope' => 'all']) }}" class="font-semibold text-rs-blue underline">view</a></p>
             @endif
             <p class="source-tag mt-2">MySQL, Exabytes</p>
         </div>

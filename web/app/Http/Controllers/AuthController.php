@@ -45,7 +45,33 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route($user->homeRoute()));
+        // Go back to the page that asked for sign-in, but only if this role may open it.
+        // A guest who clicked "Report an accident" and then signs in as police lands on the police portal instead.
+        $intended = $request->session()->pull('url.intended');
+        if ($intended && $this->roleCanOpen($user, $intended)) {
+            return redirect()->to($intended);
+        }
+
+        return redirect()->route($user->homeRoute());
+    }
+
+    private function roleCanOpen(User $user, string $url): bool
+    {
+        $path = '/'.ltrim((string) parse_url($url, PHP_URL_PATH), '/');
+        $areas = [
+            'police' => ['/police'],
+            'inspector' => ['/inspector'],
+            'it' => ['/it'],
+            'public' => ['/reports', '/my-reports'],
+        ];
+
+        foreach ($areas[$user->roleKey()] ?? [] as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function showRegister(): View

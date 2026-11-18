@@ -7,6 +7,7 @@
         'police' => [
             ['Dashboard', 'police.dashboard', 'layout-dashboard', 'police.dashboard'],
             ['Accident reports', 'police.reports.index', 'file-warning', 'police.reports.*'],
+            ['Cases', 'police.cases.index', 'folder-open', 'police.cases.*'],
         ],
         'inspector' => [
             ['Dashboard', 'inspector.dashboard', 'layout-dashboard', 'inspector.dashboard'],

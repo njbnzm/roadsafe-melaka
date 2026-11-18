@@ -142,8 +142,8 @@ class ReportController extends Controller
             return back()->with('error', 'The report was not verified because one of the databases did not respond. Nothing was changed. Try again.');
         }
 
-        return redirect()->route('police.reports.show', $reportId)
-            ->with('success', "{$reportId} verified. Case {$caseId} is open and assigned to you.");
+        return redirect()->route('police.cases.show', $caseId)
+            ->with('success', "{$reportId} verified. Case {$caseId} is open and assigned to you. Start by adding the vehicles and people involved.");
     }
 
     public function reject(Request $request, string $reportId): RedirectResponse

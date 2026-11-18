@@ -34,7 +34,7 @@
                     <ul class="grid gap-3 p-4 sm:grid-cols-2">
                         @foreach ($evidence as $item)
                             <li class="rounded-md border border-rs-line p-3 text-sm">
-                                <a href="{{ route('police.evidence', $item->evidence_id) }}" target="_blank" rel="noopener" class="font-semibold text-rs-blue underline">
+                                <a href="{{ route('police.evidence', $item->evidence_id) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">
                                     {{ $item->evidence_id }}: {{ $item->description ?: basename($item->file_path) }}<span class="sr-only"> (opens in a new tab)</span></a>
                                 <p class="text-rs-muted">{{ $item->evidence_stage }} stage · {{ Carbon::parse($item->upload_date)->format('j M Y') }}</p>
                             </li>
@@ -71,7 +71,7 @@
                             <p class="mt-2 text-sm text-rs-red">Case {{ $report->case_id }}: {{ $caseError }}</p>
                         @elseif ($case)
                             <dl class="mt-3 grid gap-2 border-t border-rs-line pt-3 text-sm">
-                                <div class="flex justify-between gap-2"><dt class="text-rs-muted">Case</dt><dd class="font-bold text-rs-navy">{{ $case->case_id }}</dd></div>
+                                <div class="flex justify-between gap-2"><dt class="text-rs-muted">Case</dt><dd><a href="{{ route('police.cases.show', $case->case_id) }}" class="font-bold text-rs-blue underline">{{ $case->case_id }}</a></dd></div>
                                 <div class="flex justify-between gap-2"><dt class="text-rs-muted">Name</dt><dd class="text-right">{{ $case->case_name }}</dd></div>
                                 <div class="flex justify-between gap-2"><dt class="text-rs-muted">Status</dt><dd><x-status-badge :status="$case->case_status_name" /></dd></div>
                             </dl>
@@ -89,7 +89,7 @@
                 <h2 id="verify-title" class="text-lg font-semibold">Verify {{ $report->report_id }} and open a case</h2>
                 <div class="field">
                     <label for="case_name">Case name</label>
-                    <input id="case_name" name="case_name" type="text" required maxlength="200" class="input"
+                    <input id="case_name" autofocus name="case_name" type="text" required maxlength="200" class="input"
                            value="{{ old('case_name', $report->report_type.' at '.\Illuminate\Support\Str::before($report->location_description, ',')) }}">
                     <p class="field-help">Shown to officers and to the reporter. You can edit it.</p>
                 </div>

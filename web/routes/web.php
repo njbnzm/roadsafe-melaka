@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Inspector\DashboardController as InspectorDashboard;
 use App\Http\Controllers\It\UserController;
+use App\Http\Controllers\Police\CaseController as PoliceCases;
 use App\Http\Controllers\Police\DashboardController as PoliceDashboard;
 use App\Http\Controllers\Police\ReportController as PoliceReports;
 use App\Http\Controllers\ReportController;
@@ -35,6 +36,22 @@ Route::middleware(['auth', 'role:police'])->prefix('police')->name('police.')->g
     Route::post('/reports/{report}/verify', [PoliceReports::class, 'verify'])->name('reports.verify');
     Route::post('/reports/{report}/reject', [PoliceReports::class, 'reject'])->name('reports.reject');
     Route::get('/evidence/{evidence}', [PoliceReports::class, 'evidence'])->name('evidence');
+
+    // Accident case management (DFD 3.0)
+    Route::get('/cases', [PoliceCases::class, 'index'])->name('cases.index');
+    Route::prefix('/cases/{case}')->name('cases.')->group(function () {
+        Route::get('/', [PoliceCases::class, 'show'])->name('show');
+        Route::post('/status', [PoliceCases::class, 'updateStatus'])->name('status');
+        Route::post('/logs', [PoliceCases::class, 'addLog'])->name('logs');
+        Route::post('/officers', [PoliceCases::class, 'addOfficer'])->name('officers');
+        Route::delete('/officers/{assignment}', [PoliceCases::class, 'removeOfficer'])->name('officers.remove');
+        Route::post('/evidence', [PoliceCases::class, 'addEvidence'])->name('evidence');
+        Route::post('/vehicles', [PoliceCases::class, 'addVehicle'])->name('vehicles');
+        Route::post('/people', [PoliceCases::class, 'addPerson'])->name('people');
+        Route::patch('/people/{person}', [PoliceCases::class, 'updatePerson'])->name('people.update');
+        Route::post('/statements', [PoliceCases::class, 'addStatement'])->name('statements');
+        Route::get('/statements/{statement}', [PoliceCases::class, 'statementFile'])->name('statements.file');
+    });
 });
 
 // Road inspectors (DFD 4.0)

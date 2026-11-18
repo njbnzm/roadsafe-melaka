@@ -99,6 +99,8 @@ function initDialogs() {
     document.querySelectorAll('[data-dialog-close]').forEach((button) => {
         button.addEventListener('click', () => button.closest('dialog')?.close());
     });
+    // A dialog whose form failed validation reopens so the errors are visible next to the fields.
+    document.querySelector('dialog[data-autoshow]')?.showModal();
 }
 
 /* Disable a form's submit button while it posts, so it cannot be sent twice. */

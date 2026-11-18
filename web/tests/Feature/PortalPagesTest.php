@@ -22,6 +22,21 @@ class PortalPagesTest extends TestCase
         $this->get(route('reports.create'))->assertRedirect(route('login'));
     }
 
+    public function test_sign_in_ignores_a_page_the_role_cannot_open(): void
+    {
+        // A guest clicks "Report an accident", is sent to sign in, then signs in as police.
+        $this->get(route('reports.create'))->assertRedirect(route('login'));
+        $this->post(route('login'), ['email' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
+            ->assertRedirect(route('police.dashboard'));
+    }
+
+    public function test_sign_in_returns_to_an_allowed_page(): void
+    {
+        $this->get(route('police.cases.index'));
+        $this->post(route('login'), ['email' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
+            ->assertRedirect(route('police.cases.index'));
+    }
+
     public function test_police_pages(): void
     {
         $police = $this->user('aiman.police@example.com');
