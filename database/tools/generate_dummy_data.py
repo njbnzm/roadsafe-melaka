@@ -27,6 +27,26 @@ PASSWORD_HASH = "$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa"
 ROOT = Path(__file__).resolve().parents[1]
 rng = random.Random(SEED)
 
+# IDs are VARCHAR: a 3-letter prefix plus a 4-digit number, e.g. USR0001.
+# The prefix follows the column, so a user ID looks the same in every database that stores it.
+ID_PREFIX = {
+    "user_id": "USR", "officer_id": "USR", "inspector_id": "USR", "assigned_by_traffic_police_id": "USR",
+    "traffic_police_id": "USR", "recorded_by_traffic_police_id": "USR",
+    "role_id": "ROL", "organization_id": "ORG",
+    "report_id": "RPT", "verify_id": "VER", "location_id": "LOC",
+    "case_id": "CAS", "case_status_id": "CST", "evidence_type_id": "EVT", "vehicle_type_id": "VTY",
+    "legal_status_id": "LGS", "injury_status_id": "INJ", "person_role_id": "PRL",
+    "case_assignment_id": "ASG", "log_id": "LOG", "evidence_id": "EVD", "identity_id": "PER",
+    "case_statement_id": "STM",
+    "schedule_id": "SCH", "hazard_id": "HZD", "action_id": "ACT",
+    "violation_type_id": "VLT", "activity_id": "ENF", "violation_id": "VIO",
+    "violation_evidence_id": "VEV", "outcome_id": "OUT",
+}
+
+
+def make_id(column: str, number: int) -> str:
+    return f"{ID_PREFIX[column]}{number:04d}"
+
 
 # --------------------------------------------------------------------------- SQL output
 
@@ -59,28 +79,29 @@ class SqlFile:
         if isinstance(value, int):
             return str(value)
         if isinstance(value, float):
-            return f"{value:.6f}"
+            return f"{value:.7f}"
         if isinstance(value, dt.datetime):
             return f"'{value:%Y-%m-%d %H:%M:%S}'"
         text = str(value).replace("'", "''")
         return f"N'{text}'" if self.dialect == "mssql" else f"'{text}'"
 
-    def insert(self, table: str, columns: list[str], rows: list[tuple], identity: str | None = None):
+    def insert(self, table: str, columns: list[str], rows: list[tuple]):
+        """Rows hold plain integers for IDs; they become prefixed VARCHAR IDs here."""
         if not rows:
             return
         name = f"dbo.{table}" if self.dialect == "mssql" else table
-        if self.dialect == "mssql" and identity:
-            self.parts.append(f"SET IDENTITY_INSERT {name} ON;")
-        for start in range(0, len(rows), 200):
-            chunk = rows[start:start + 200]
+        id_columns = [i for i, c in enumerate(columns) if c in ID_PREFIX]
+        converted = []
+        for row in rows:
+            row = list(row)
+            for i in id_columns:
+                if isinstance(row[i], int) and not isinstance(row[i], bool):
+                    row[i] = make_id(columns[i], row[i])
+            converted.append(row)
+        for start in range(0, len(converted), 200):
+            chunk = converted[start:start + 200]
             values = ",\n".join("    (" + ", ".join(self.literal(v) for v in row) + ")" for row in chunk)
             self.parts.append(f"INSERT INTO {name} ({', '.join(columns)}) VALUES\n{values};")
-        if self.dialect == "mssql" and identity:
-            self.parts.append(f"SET IDENTITY_INSERT {name} OFF;")
-        if self.dialect == "pgsql" and identity:
-            self.parts.append(
-                f"SELECT setval(pg_get_serial_sequence('{table}', '{identity}'), (SELECT MAX({identity}) FROM {table}));"
-            )
         self.parts.append("")
 
     def write(self, relative_path: str):
@@ -340,7 +361,7 @@ def build_reports_and_cases(users, public_ids):
         # Photo sent with the report by the public.
         if rng.random() < 0.7:
             evidence_id += 1
-            evidence.append((evidence_id, f"evidence/report-{report_id}/photo-1.jpg", "Photo from reporter",
+            evidence.append((evidence_id, f"evidence/{make_id('report_id', report_id)}/photo-1.jpg", "Photo from reporter",
                              submitted, "Report", report_id, this_case, None, 1))
 
         if this_case is None:
@@ -376,7 +397,7 @@ def build_reports_and_cases(users, public_ids):
             evidence_id += 1
             type_id = rng.choice([1, 2, 3, 4, 5, 6])
             ext = {1: "jpg", 2: "mp4", 3: "mp4", 4: "pdf", 5: "pdf", 6: "pdf"}[type_id]
-            evidence.append((evidence_id, f"evidence/case-{this_case}/item-{evidence_id}.{ext}",
+            evidence.append((evidence_id, f"evidence/{make_id('case_id', this_case)}/{make_id('evidence_id', evidence_id)}.{ext}",
                              dict(EVIDENCE_TYPES)[type_id], created + dt.timedelta(hours=rng.randint(2, 72)),
                              "Closure" if closed and rng.random() < 0.2 else "Investigation",
                              None, this_case, lead, type_id))
@@ -421,7 +442,7 @@ def build_reports_and_cases(users, public_ids):
                     statement_id += 1
                     kind = {1: "Driver statement", 2: "Rider statement", 3: "Victim statement",
                             4: "Victim statement", 5: "Witness statement"}[p[7]]
-                    statements.append((statement_id, f"statements/case-{this_case}/person-{p[0]}.pdf",
+                    statements.append((statement_id, f"statements/{make_id('case_id', this_case)}/{make_id('identity_id', p[0])}.pdf",
                                        created + dt.timedelta(hours=rng.randint(3, 96)), kind, p[0], lead))
 
     return dict(reports=reports, locations=locations, verifies=verifies, cases=cases, assignments=assignments,
@@ -461,7 +482,7 @@ def build_inspections(meta, cases):
             htype = rng.choice(list(HAZARD_TYPES))
             severity = rng.choices(SEVERITIES, weights=[2, 4, 3, 1])[0]
             reported = when + dt.timedelta(hours=rng.randint(1, 3))
-            image = f"inspections/hazard-{hazard_id}.jpg" if rng.random() < 0.6 else None
+            image = f"inspections/{make_id('hazard_id', hazard_id)}.jpg" if rng.random() < 0.6 else None
             hazards.append((hazard_id, htype, severity, jitter(site.lat, 0.001), jitter(site.lng, 0.001),
                             image, reported, schedule_id))
             if severity == "Low":
@@ -540,14 +561,14 @@ def build_enforcement(cases, persons, meta):
         vtype = {"Motorcycle skid": 1, "Vehicle collision": rng.choice([1, 2, 6]), "Single vehicle crash": 1,
                  "Pedestrian knocked down": rng.choice([1, 3]), "Multi-vehicle collision": rng.choice([1, 6])}[case_type[case_id]]
         violations.append((violation_id, case_id, vtype, identity_id, None, case[2] + dt.timedelta(days=rng.randint(3, 15)),
-                           f"Offence found during investigation of case {case_id}."))
+                           f"Offence found during investigation of case {make_id('case_id', case_id)}."))
 
     for v in violations:
         if rng.random() < 0.5:
             evidence_id += 1
             kind = {1: "Speed camera reading", 8: "Breathalyser result"}.get(v[2], rng.choice(["Photo", "Video"]))
             ext = "jpg" if kind in ("Photo", "Speed camera reading", "Breathalyser result") else "mp4"
-            evidence.append((evidence_id, v[0], kind, f"violations/{v[0]}/evidence-{evidence_id}.{ext}", kind,
+            evidence.append((evidence_id, v[0], kind, f"violations/{make_id('violation_id', v[0])}/{make_id('violation_evidence_id', evidence_id)}.{ext}", kind,
                              v[5] + dt.timedelta(minutes=rng.randint(5, 120))))
         outcome_id += 1
         otype = rng.choices(["Summons issued", "Warning", "Vehicle impounded", "Referred to court"],
@@ -573,64 +594,62 @@ def main():
     activities, e_assign, violations, v_evidence, outcomes = build_enforcement(data["cases"], data["persons"], data["meta"])
 
     sql = SqlFile("mysql", "User Management database")
-    sql.insert("role", ["role_id", "role_name", "description"], ROLES, identity="role_id")
-    sql.insert("organization", ["organization_id", "organization_name", "organization_type"], ORGANIZATIONS, identity="organization_id")
-    sql.insert("users", ["user_id", "full_name", "email", "password", "phone_number", "account_status", "created_at", "role_id"],
-               users, identity="user_id")
-    sql.insert("staff", ["user_id", "job_title", "organization_id", "employment_status"], staff)
+    sql.insert("ROLE", ["role_id", "role_name", "description"], ROLES)
+    sql.insert("ORGANIZATION", ["organization_id", "organization_name", "organization_type"], ORGANIZATIONS)
+    sql.insert("USERS", ["user_id", "full_name", "email", "password", "phone_number", "account_status", "created_at", "role_id"],
+               users)
+    sql.insert("STAFF", ["user_id", "job_title", "organization_id", "employment_status"], staff)
     sql.write("user_mysql/02_dummy_data.sql")
 
     sql = SqlFile("mssql", "Road Accident Reporting database")
-    sql.insert("accident_verify", ["verify_id", "verification_status", "verification_date", "case_id"], data["verifies"], identity="verify_id")
-    sql.insert("accident_report", ["report_id", "reporter_name", "report_type", "date_submitted", "reporter_contact", "statement",
-                                   "status", "latitude", "longitude", "user_id", "verify_id"], data["reports"], identity="report_id")
-    sql.insert("accident_location", ["location_id", "location_description", "location_verified", "report_id"], data["locations"],
-               identity="location_id")
+    sql.insert("ACCIDENT_VERIFY", ["verify_id", "verification_status", "verification_date", "case_id"], data["verifies"])
+    sql.insert("ACCIDENT_REPORT", ["report_id", "reporter_name", "report_type", "date_submitted", "reporter_contact", "statement",
+                                   "status", "latitude", "longitude", "user_id", "verify_id"], data["reports"])
+    sql.insert("ACCIDENT_LOCATION", ["location_id", "location_description", "location_verified", "report_id"], data["locations"])
     sql.write("report_sqlserver/02_dummy_data.sql")
 
     sql = SqlFile("mysql", "Accident Case Management database")
-    sql.insert("case_status_lookup", ["case_status_id", "case_status_name"], CASE_STATUS, identity="case_status_id")
-    sql.insert("case_evidence_type_lookup", ["evidence_type_id", "type_name"], EVIDENCE_TYPES, identity="evidence_type_id")
-    sql.insert("vehicle_type_lookup", ["vehicle_type_id", "vehicle_type_name"], VEHICLE_TYPES, identity="vehicle_type_id")
-    sql.insert("legal_status_lookup", ["legal_status_id", "legal_status_name"], LEGAL_STATUS, identity="legal_status_id")
-    sql.insert("injury_status_lookup", ["injury_status_id", "injury_status_name"], INJURY_STATUS, identity="injury_status_id")
-    sql.insert("person_role_lookup", ["person_role_id", "role_name"], PERSON_ROLES, identity="person_role_id")
-    sql.insert("accident_case", ["case_id", "case_name", "created_date", "updated_date", "closed_date", "location_id", "case_status_id"],
-               data["cases"], identity="case_id")
-    sql.insert("case_assignment", ["case_assignment_id", "role_in_case", "assigned_date", "assignment_status", "officer_id", "case_id"],
-               data["assignments"], identity="case_assignment_id")
-    sql.insert("investigation_log", ["log_id", "findings", "log_date", "case_id", "officer_id"], data["logs"], identity="log_id")
-    sql.insert("case_evidence", ["evidence_id", "file_path", "description", "upload_date", "evidence_stage", "report_id", "case_id",
-                                 "officer_id", "evidence_type_id"], data["evidence"], identity="evidence_id")
-    sql.insert("involved_vehicle", ["vehicle_plate_number_id", "vehicle_model", "damage_status", "vehicle_type_id", "case_id"],
+    sql.insert("CASE_STATUS_LOOKUP", ["case_status_id", "case_status_name"], CASE_STATUS)
+    sql.insert("CASE_EVIDENCE_TYPE_LOOKUP", ["evidence_type_id", "type_name"], EVIDENCE_TYPES)
+    sql.insert("VEHICLE_TYPE_LOOKUP", ["vehicle_type_id", "vehicle_type_name"], VEHICLE_TYPES)
+    sql.insert("LEGAL_STATUS_LOOKUP", ["legal_status_id", "legal_status_name"], LEGAL_STATUS)
+    sql.insert("INJURY_STATUS_LOOKUP", ["injury_status_id", "injury_status_name"], INJURY_STATUS)
+    sql.insert("PERSON_ROLE_LOOKUP", ["person_role_id", "role_name"], PERSON_ROLES)
+    sql.insert("ACCIDENT_CASE", ["case_id", "case_name", "created_date", "updated_date", "closed_date", "location_id", "case_status_id"],
+               data["cases"])
+    sql.insert("CASE_ASSIGNMENT", ["case_assignment_id", "role_in_case", "assigned_date", "assignment_status", "officer_id", "case_id"],
+               data["assignments"])
+    sql.insert("INVESTIGATION_LOG", ["log_id", "findings", "log_date", "case_id", "officer_id"], data["logs"])
+    sql.insert("CASE_EVIDENCE", ["evidence_id", "file_path", "description", "upload_date", "evidence_stage", "report_id", "case_id",
+                                 "officer_id", "evidence_type_id"], data["evidence"])
+    sql.insert("INVOLVED_VEHICLE", ["vehicle_plate_number_id", "vehicle_model", "damage_status", "vehicle_type_id", "case_id"],
                data["vehicles"])
-    sql.insert("involved_person", ["identity_id", "full_name", "contact_info", "description", "vehicle_plate_number_id",
-                                   "legal_status_id", "injury_status_id", "person_role_id", "case_id"], data["persons"], identity="identity_id")
-    sql.insert("case_statement", ["case_statement_id", "file_path", "recorded_date", "statement_type", "identity_id", "officer_id"],
-               data["statements"], identity="case_statement_id")
+    sql.insert("INVOLVED_PERSON", ["identity_id", "full_name", "contact_info", "description", "vehicle_plate_number_id",
+                                   "legal_status_id", "injury_status_id", "person_role_id", "case_id"], data["persons"])
+    sql.insert("CASE_STATEMENT", ["case_statement_id", "file_path", "recorded_date", "statement_type", "identity_id", "officer_id"],
+               data["statements"])
     sql.write("case_mysql/02_dummy_data.sql")
 
     sql = SqlFile("pgsql", "Road Inspection database")
-    sql.insert("inspection_schedule", ["schedule_id", "inspection_date", "location_area", "status", "case_id", "inspector_id"],
-               schedules, identity="schedule_id")
-    sql.insert("hazard_record", ["hazard_id", "hazard_type", "severity_level", "latitude", "longitude", "image_url", "reported_at",
-                                 "schedule_id"], hazards, identity="hazard_id")
-    sql.insert("corrective_action", ["action_id", "action_details", "assigned_agency", "action_status", "completed_at", "hazard_id",
-                                     "user_id"], actions, identity="action_id")
+    sql.insert("INSPECTION_SCHEDULE", ["schedule_id", "inspection_date", "location_area", "status", "case_id", "inspector_id"],
+               schedules)
+    sql.insert("HAZARD_RECORD", ["hazard_id", "hazard_type", "severity_level", "latitude", "longitude", "image_url", "reported_at",
+                                 "schedule_id"], hazards)
+    sql.insert("CORRECTIVE_ACTION", ["action_id", "action_details", "assigned_agency", "action_status", "completed_at", "hazard_id",
+                                     "user_id"], actions)
     sql.write("inspection_pgsql/02_dummy_data.sql")
 
     sql = SqlFile("pgsql", "Traffic Enforcement database")
-    sql.insert("violation_type", ["violation_type_id", "violation_name", "description"], VIOLATION_TYPES, identity="violation_type_id")
-    sql.insert("enforcement_activity", ["activity_id", "activity_name", "activity_type", "start_time", "end_time", "latitude",
-                                        "longitude", "description", "status", "assigned_by_traffic_police_id"], activities,
-               identity="activity_id")
-    sql.insert("enforcement_assignment", ["traffic_police_id", "activity_id", "assigned_date", "role"], e_assign)
-    sql.insert("traffic_violation", ["violation_id", "case_id", "violation_type_id", "identity_id", "activity_id", "violation_date",
-                                     "description"], violations, identity="violation_id")
-    sql.insert("violation_evidence", ["violation_evidence_id", "violation_id", "description", "file_path", "evidence_type",
-                                      "uploaded_at"], v_evidence, identity="violation_evidence_id")
-    sql.insert("enforcement_outcome", ["outcome_id", "outcome_type", "outcome_date", "outcome_status", "description",
-                                       "recorded_by_traffic_police_id", "violation_id"], outcomes, identity="outcome_id")
+    sql.insert("VIOLATION_TYPE", ["violation_type_id", "violation_name", "description"], VIOLATION_TYPES)
+    sql.insert("ENFORCEMENT_ACTIVITY", ["activity_id", "activity_name", "activity_type", "start_time", "end_time", "latitude",
+                                        "longitude", "description", "status", "assigned_by_traffic_police_id"], activities)
+    sql.insert("ENFORCEMENT_ASSIGNMENT", ["traffic_police_id", "activity_id", "assigned_date", "role"], e_assign)
+    sql.insert("TRAFFIC_VIOLATION", ["violation_id", "case_id", "violation_type_id", "identity_id", "activity_id", "violation_date",
+                                     "description"], violations)
+    sql.insert("VIOLATION_EVIDENCE", ["violation_evidence_id", "violation_id", "description", "file_path", "evidence_type",
+                                      "uploaded_at"], v_evidence)
+    sql.insert("ENFORCEMENT_OUTCOME", ["outcome_id", "outcome_type", "outcome_date", "outcome_status", "description",
+                                       "recorded_by_traffic_police_id", "violation_id"], outcomes)
     sql.write("enforcement_pgsql/02_dummy_data.sql")
 
     print(f"users {len(users)}, reports {len(data['reports'])}, cases {len(data['cases'])}, "

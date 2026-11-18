@@ -6,46 +6,46 @@
 SET NAMES utf8mb4;
 START TRANSACTION;
 
-INSERT INTO role (role_id, role_name, description) VALUES
-    (1, 'Public', 'Members of the public who report road accidents'),
-    (2, 'Traffic Police', 'Verify reports, investigate cases and plan enforcement'),
-    (3, 'Road Inspector', 'Inspect roads, record hazards and track corrective actions'),
-    (4, 'IT Officer', 'Manage user accounts, roles and system access');
+INSERT INTO ROLE (role_id, role_name, description) VALUES
+    ('ROL0001', 'Public', 'Members of the public who report road accidents'),
+    ('ROL0002', 'Traffic Police', 'Verify reports, investigate cases and plan enforcement'),
+    ('ROL0003', 'Road Inspector', 'Inspect roads, record hazards and track corrective actions'),
+    ('ROL0004', 'IT Officer', 'Manage user accounts, roles and system access');
 
-INSERT INTO organization (organization_id, organization_name, organization_type) VALUES
-    (1, 'PDRM Melaka Traffic Investigation and Enforcement', 'Police'),
-    (2, 'Jabatan Kerja Raya (JKR) Melaka', 'Public Works'),
-    (3, 'RoadSafe Systems Unit', 'IT');
+INSERT INTO ORGANIZATION (organization_id, organization_name, organization_type) VALUES
+    ('ORG0001', 'PDRM Melaka Traffic Investigation and Enforcement', 'Police'),
+    ('ORG0002', 'Jabatan Kerja Raya (JKR) Melaka', 'Public Works'),
+    ('ORG0003', 'RoadSafe Systems Unit', 'IT');
 
-INSERT INTO users (user_id, full_name, email, password, phone_number, account_status, created_at, role_id) VALUES
-    (1, 'Hafiz Rahman', 'hafiz.it@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-730 9636', 'Active', '2024-10-02 09:00:00', 4),
-    (2, 'Aiman Rashid', 'aiman.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-377 5190', 'Active', '2024-10-03 09:00:00', 2),
-    (3, 'Farah Liyana Zulkifli', 'farah.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-851 2189', 'Active', '2024-10-04 09:00:00', 2),
-    (4, 'Daniel Wong Kah Wai', 'daniel.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '018-560 5964', 'Active', '2024-10-05 09:00:00', 2),
-    (5, 'Siti Aisyah Kamarudin', 'aisyah.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-800 7499', 'Active', '2024-10-06 09:00:00', 2),
-    (6, 'Kumaran Pillai', 'kumaran.inspector@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-896 2939', 'Active', '2024-10-07 09:00:00', 3),
-    (7, 'Nurul Huda Kamal', 'huda.inspector@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-328 6171', 'Active', '2024-10-08 09:00:00', 3),
-    (8, 'Chong Siew Lan', 'chong.siew.lan8@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-923 9458', 'Active', '2025-02-22 00:00:00', 1),
-    (9, 'Amirul Hassan', 'amirul.hassan9@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '018-779 5511', 'Active', '2025-07-21 00:00:00', 1),
-    (10, 'Nurul Ain Rosli', 'nurul.ain.rosli10@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-709 6522', 'Active', '2024-11-16 00:00:00', 1),
-    (11, 'Ahmad Faiz Ismail', 'ahmad.faiz.ismail11@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-974 7256', 'Active', '2025-03-01 00:00:00', 1),
-    (12, 'Rajesh Ramasamy', 'rajesh.ramasamy12@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '017-196 2827', 'Active', '2025-05-24 00:00:00', 1),
-    (13, 'Zulfadli Ramasamy', 'zulfadli.ramasamy13@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-985 2551', 'Active', '2025-04-16 00:00:00', 1),
-    (14, 'Deepa Muniandy', 'deepa.muniandy14@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-563 4574', 'Active', '2025-01-19 00:00:00', 1),
-    (15, 'Deepa Ng', 'deepa.ng15@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '017-360 2678', 'Active', '2025-03-05 00:00:00', 1),
-    (16, 'Siti Nadia Chan', 'siti.nadia.chan16@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-387 2937', 'Active', '2024-11-26 00:00:00', 1),
-    (17, 'Ahmad Faiz Hassan', 'ahmad.faiz.hassan17@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-802 9614', 'Active', '2025-05-10 00:00:00', 1),
-    (18, 'Zulfadli Ismail', 'zulfadli.ismail18@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-801 3758', 'Active', '2025-05-17 00:00:00', 1),
-    (19, 'Aina Sofea Salleh', 'aina.sofea.salleh19@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-596 8533', 'Active', '2025-06-02 00:00:00', 1),
-    (20, 'Kavitha Salleh', 'kavitha.salleh20@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-585 7456', 'Suspended', '2024-11-29 00:00:00', 1);
+INSERT INTO USERS (user_id, full_name, email, password, phone_number, account_status, created_at, role_id) VALUES
+    ('USR0001', 'Hafiz Rahman', 'hafiz.it@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-730 9636', 'Active', '2024-10-02 09:00:00', 'ROL0004'),
+    ('USR0002', 'Aiman Rashid', 'aiman.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-377 5190', 'Active', '2024-10-03 09:00:00', 'ROL0002'),
+    ('USR0003', 'Farah Liyana Zulkifli', 'farah.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-851 2189', 'Active', '2024-10-04 09:00:00', 'ROL0002'),
+    ('USR0004', 'Daniel Wong Kah Wai', 'daniel.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '018-560 5964', 'Active', '2024-10-05 09:00:00', 'ROL0002'),
+    ('USR0005', 'Siti Aisyah Kamarudin', 'aisyah.police@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-800 7499', 'Active', '2024-10-06 09:00:00', 'ROL0002'),
+    ('USR0006', 'Kumaran Pillai', 'kumaran.inspector@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-896 2939', 'Active', '2024-10-07 09:00:00', 'ROL0003'),
+    ('USR0007', 'Nurul Huda Kamal', 'huda.inspector@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-328 6171', 'Active', '2024-10-08 09:00:00', 'ROL0003'),
+    ('USR0008', 'Chong Siew Lan', 'chong.siew.lan8@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-923 9458', 'Active', '2025-02-22 00:00:00', 'ROL0001'),
+    ('USR0009', 'Amirul Hassan', 'amirul.hassan9@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '018-779 5511', 'Active', '2025-07-21 00:00:00', 'ROL0001'),
+    ('USR0010', 'Nurul Ain Rosli', 'nurul.ain.rosli10@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-709 6522', 'Active', '2024-11-16 00:00:00', 'ROL0001'),
+    ('USR0011', 'Ahmad Faiz Ismail', 'ahmad.faiz.ismail11@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-974 7256', 'Active', '2025-03-01 00:00:00', 'ROL0001'),
+    ('USR0012', 'Rajesh Ramasamy', 'rajesh.ramasamy12@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '017-196 2827', 'Active', '2025-05-24 00:00:00', 'ROL0001'),
+    ('USR0013', 'Zulfadli Ramasamy', 'zulfadli.ramasamy13@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '013-985 2551', 'Active', '2025-04-16 00:00:00', 'ROL0001'),
+    ('USR0014', 'Deepa Muniandy', 'deepa.muniandy14@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-563 4574', 'Active', '2025-01-19 00:00:00', 'ROL0001'),
+    ('USR0015', 'Deepa Ng', 'deepa.ng15@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '017-360 2678', 'Active', '2025-03-05 00:00:00', 'ROL0001'),
+    ('USR0016', 'Siti Nadia Chan', 'siti.nadia.chan16@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-387 2937', 'Active', '2024-11-26 00:00:00', 'ROL0001'),
+    ('USR0017', 'Ahmad Faiz Hassan', 'ahmad.faiz.hassan17@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '012-802 9614', 'Active', '2025-05-10 00:00:00', 'ROL0001'),
+    ('USR0018', 'Zulfadli Ismail', 'zulfadli.ismail18@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '016-801 3758', 'Active', '2025-05-17 00:00:00', 'ROL0001'),
+    ('USR0019', 'Aina Sofea Salleh', 'aina.sofea.salleh19@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-596 8533', 'Active', '2025-06-02 00:00:00', 'ROL0001'),
+    ('USR0020', 'Kavitha Salleh', 'kavitha.salleh20@example.com', '$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa', '014-585 7456', 'Suspended', '2024-11-29 00:00:00', 'ROL0001');
 
-INSERT INTO staff (user_id, job_title, organization_id, employment_status) VALUES
-    (1, 'IT Officer', 3, 'Active'),
-    (2, 'Inspector', 1, 'Active'),
-    (3, 'Sergeant', 1, 'Active'),
-    (4, 'Corporal', 1, 'Active'),
-    (5, 'Corporal', 1, 'Active'),
-    (6, 'Senior Road Inspector', 2, 'Active'),
-    (7, 'Road Inspector', 2, 'Active');
+INSERT INTO STAFF (user_id, job_title, organization_id, employment_status) VALUES
+    ('USR0001', 'IT Officer', 'ORG0003', 'Active'),
+    ('USR0002', 'Inspector', 'ORG0001', 'Active'),
+    ('USR0003', 'Sergeant', 'ORG0001', 'Active'),
+    ('USR0004', 'Corporal', 'ORG0001', 'Active'),
+    ('USR0005', 'Corporal', 'ORG0001', 'Active'),
+    ('USR0006', 'Senior Road Inspector', 'ORG0002', 'Active'),
+    ('USR0007', 'Road Inspector', 'ORG0002', 'Active');
 
 COMMIT;

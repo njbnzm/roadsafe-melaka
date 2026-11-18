@@ -59,24 +59,64 @@ All dummy accounts share the password `RoadSafe#2026`. They exist only in the du
 | `kumaran.inspector@example.com` | Road Inspector |
 | `huda.inspector@example.com` | Road Inspector |
 
-The 13 public accounts (user IDs 8 to 20) have generated emails; see `user_mysql/02_dummy_data.sql`. User 20 is suspended, to test the blocked-login message.
+The 13 public accounts (`USR0008` to `USR0020`) have generated emails; see `user_mysql/02_dummy_data.sql`. `USR0020` is suspended, to test the blocked-login message.
+
+## Column conventions
+
+All five databases follow the same rules, so a value looks the same wherever it is stored.
+
+| Kind of column | Type | Example |
+|---|---|---|
+| Every ID (primary and foreign keys) | `VARCHAR(20)`, a 3-letter prefix plus 4 digits | `USR0001`, `RPT0042`, `CAS0007` |
+| `identity_id` (involved person) | `VARCHAR(30)`, long enough for an IC or passport number later | `PER0105` |
+| Names, statuses, types | `VARCHAR(40)` to `VARCHAR(200)` | `Pending`, `Speed trap` |
+| Descriptions, file paths | `VARCHAR(500)` | `evidence/CAS0007/EVD0013.jpg` |
+| Dates and times | `DATETIME` (MySQL), `DATETIME2` (SQL Server), `TIMESTAMP` (PostgreSQL) | `2026-11-05 08:14:00` |
+| Latitude, longitude | `DECIMAL(10,7)` | `2.2668000` |
+| Counts, scores | `INT`, `DECIMAL` | `14`, `0.8200` |
+
+SQL Server uses `DATETIME2`, not `TIMESTAMP`, because SQL Server's `TIMESTAMP` is a row version number, not a date.
+
+Table names are in capitals. PostgreSQL stores them in lowercase and accepts either case. MySQL on Exabytes (Linux) is case-sensitive, so queries there must use the capital names exactly.
+
+The database no longer counts IDs up by itself. The website works out the next ID (for example the highest `RPT` number plus one) when it saves a new row.
+
+| Prefix | Table | Prefix | Table |
+|---|---|---|---|
+| `USR` | USERS | `ROL` | ROLE |
+| `ORG` | ORGANIZATION | `RPT` | ACCIDENT_REPORT |
+| `VER` | ACCIDENT_VERIFY | `LOC` | ACCIDENT_LOCATION |
+| `CAS` | ACCIDENT_CASE | `ASG` | CASE_ASSIGNMENT |
+| `LOG` | INVESTIGATION_LOG | `EVD` | CASE_EVIDENCE |
+| `PER` | INVOLVED_PERSON | `STM` | CASE_STATEMENT |
+| `CST` | CASE_STATUS_LOOKUP | `EVT` | CASE_EVIDENCE_TYPE_LOOKUP |
+| `VTY` | VEHICLE_TYPE_LOOKUP | `LGS` | LEGAL_STATUS_LOOKUP |
+| `INJ` | INJURY_STATUS_LOOKUP | `PRL` | PERSON_ROLE_LOOKUP |
+| `SCH` | INSPECTION_SCHEDULE | `HZD` | HAZARD_RECORD |
+| `ACT` | CORRECTIVE_ACTION | `VLT` | VIOLATION_TYPE |
+| `ENF` | ENFORCEMENT_ACTIVITY | `VIO` | TRAFFIC_VIOLATION |
+| `VEV` | VIOLATION_EVIDENCE | `OUT` | ENFORCEMENT_OUTCOME |
+
+`INVOLVED_VEHICLE` keeps the plate number as its key (for example `MCD 4821`), as in the ERD.
 
 ## Links between databases
 
-A foreign key cannot point at a table on another server, so these columns hold plain IDs and the Laravel app checks that the target exists. They are marked `[cross-DB]` in the schema files.
+A foreign key cannot point at a table on another server. Writing one, for example `REFERENCES USERS(user_id)` in the Enforcement database, fails with "relation does not exist", because USERS lives in the User database on Exabytes. So these columns hold the ID without a FOREIGN KEY constraint, and the Laravel app checks that the target exists. They are marked `[cross-DB]` in the schema files.
 
 | Column | Database | Points to |
 |---|---|---|
-| `accident_report.user_id` | Report | `users.user_id` (User) |
-| `accident_verify.case_id` | Report | `accident_case.case_id` (Case) |
-| `accident_case.location_id` | Case | `accident_location.location_id` (Report) |
-| `case_assignment.officer_id`, `investigation_log.officer_id`, `case_evidence.officer_id`, `case_statement.officer_id` | Case | `users.user_id` (User) |
-| `case_evidence.report_id` | Case | `accident_report.report_id` (Report) |
-| `inspection_schedule.case_id` | Inspection | `accident_case.case_id` (Case) |
-| `inspection_schedule.inspector_id`, `corrective_action.user_id` | Inspection | `users.user_id` (User) |
-| `enforcement_activity.assigned_by_traffic_police_id`, `enforcement_assignment.traffic_police_id`, `enforcement_outcome.recorded_by_traffic_police_id` | Enforcement | `users.user_id` (User) |
-| `traffic_violation.case_id` | Enforcement | `accident_case.case_id` (Case) |
-| `traffic_violation.identity_id` | Enforcement | `involved_person.identity_id` (Case) |
+| `ACCIDENT_REPORT.user_id` | Report | `USERS.user_id` (User) |
+| `ACCIDENT_VERIFY.case_id` | Report | `ACCIDENT_CASE.case_id` (Case) |
+| `ACCIDENT_CASE.location_id` | Case | `ACCIDENT_LOCATION.location_id` (Report) |
+| `CASE_ASSIGNMENT.officer_id`, `INVESTIGATION_LOG.officer_id`, `CASE_EVIDENCE.officer_id`, `CASE_STATEMENT.officer_id` | Case | `USERS.user_id` (User) |
+| `CASE_EVIDENCE.report_id` | Case | `ACCIDENT_REPORT.report_id` (Report) |
+| `INSPECTION_SCHEDULE.case_id` | Inspection | `ACCIDENT_CASE.case_id` (Case) |
+| `INSPECTION_SCHEDULE.inspector_id`, `CORRECTIVE_ACTION.user_id` | Inspection | `USERS.user_id` (User) |
+| `ENFORCEMENT_ACTIVITY.assigned_by_traffic_police_id`, `ENFORCEMENT_ASSIGNMENT.traffic_police_id`, `ENFORCEMENT_OUTCOME.recorded_by_traffic_police_id` | Enforcement | `USERS.user_id` (User) |
+| `TRAFFIC_VIOLATION.case_id` | Enforcement | `ACCIDENT_CASE.case_id` (Case) |
+| `TRAFFIC_VIOLATION.identity_id` | Enforcement | `INVOLVED_PERSON.identity_id` (Case) |
+
+`TRAFFIC_VIOLATION.identity_id` allows NULL. Most violations are drivers stopped at a roadblock or speed trap, who are not part of any accident case and so have no `INVOLVED_PERSON` row.
 
 ## Differences from the ERD
 
@@ -84,16 +124,15 @@ Update the ERD in the report to match, or tell me to change the scripts back.
 
 | ERD | Scripts | Why |
 |---|---|---|
-| Table `USER` | `users` | `USER` is a reserved word in SQL Server and PostgreSQL |
-| Table names in capitals | lowercase | PostgreSQL folds names to lowercase, and MySQL on Linux hosting is case-sensitive |
+| Table `USER` | `USERS` | `USER` is a reserved word in SQL Server and PostgreSQL |
 | `ACCIDENT_REPORT.logitude` | `longitude` | Spelling |
 | `STAFF.employement_status` | `employment_status` | Spelling |
-| `INVLOVED_VEHICLE`, `INVLOVED_PERSON` | `involved_vehicle`, `involved_person` | Spelling |
+| `INVLOVED_VEHICLE`, `INVLOVED_PERSON` | `INVOLVED_VEHICLE`, `INVOLVED_PERSON` | Spelling |
 | `LEGAL_STATUS_LOOKUP.person_role_name` | `legal_status_name` | The column holds the legal status, not a role |
-| (none) | `users.remember_token` | Needed by Laravel's "remember me" login |
-| (none) | `hotspot_prediction` table in the Case database | Stores the AI model's output for the map and dashboards |
+| (none) | `USERS.remember_token` | Needed by Laravel's "remember me" login |
+| (none) | `HOTSPOT_PREDICTION` table in the Case database | Stores the AI model's output for the map and dashboards |
 
-One ERD choice to know about: `involved_vehicle` uses the plate number as its key, so the same vehicle cannot appear in two different cases. If that matters, add a `vehicle_id` key instead.
+One ERD choice to know about: `INVOLVED_VEHICLE` uses the plate number as its key, so the same vehicle cannot appear in two different cases. If that matters, add a `vehicle_id` key instead.
 
 ## About the dummy data
 

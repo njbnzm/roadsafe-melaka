@@ -4,54 +4,71 @@
 -- Then run this file while connected to roadsafe_report (SSMS or DBeaver).
 -- Re-running this file drops and recreates every table in this module.
 --
+-- Dates use DATETIME2. In SQL Server, TIMESTAMP is not a date type (it is a row version number).
+--
 -- Columns marked [cross-DB] hold an ID from another member's database.
--- They cannot be real foreign keys across servers, so the Laravel app checks them.
+-- A foreign key cannot point at a table on another server, so those columns
+-- have no FOREIGN KEY constraint and the Laravel app checks them instead.
 
-IF OBJECT_ID('dbo.accident_location', 'U') IS NOT NULL DROP TABLE dbo.accident_location;
-IF OBJECT_ID('dbo.accident_report', 'U')   IS NOT NULL DROP TABLE dbo.accident_report;
-IF OBJECT_ID('dbo.accident_verify', 'U')   IS NOT NULL DROP TABLE dbo.accident_verify;
+IF OBJECT_ID('dbo.ACCIDENT_LOCATION', 'U') IS NOT NULL DROP TABLE dbo.ACCIDENT_LOCATION;
+IF OBJECT_ID('dbo.ACCIDENT_REPORT', 'U') IS NOT NULL DROP TABLE dbo.ACCIDENT_REPORT;
+IF OBJECT_ID('dbo.ACCIDENT_VERIFY', 'U') IS NOT NULL DROP TABLE dbo.ACCIDENT_VERIFY;
 GO
 
 -- A traffic police decision on one report. A verified report gets a case in the Case database.
-CREATE TABLE dbo.accident_verify (
-    verify_id            INT IDENTITY(1, 1) PRIMARY KEY,
-    verification_status  NVARCHAR(20) NOT NULL,
-    verification_date    DATETIME2(0) NOT NULL DEFAULT SYSDATETIME(),
-    case_id              INT NULL,           -- [cross-DB] accident_case.case_id (Case DB, MySQL); NULL when rejected
-    CONSTRAINT chk_verify_status CHECK (verification_status IN (N'Verified', N'Rejected'))
+CREATE TABLE dbo.ACCIDENT_VERIFY (
+    verify_id VARCHAR(20) PRIMARY KEY,
+    verification_status VARCHAR(40) NOT NULL,
+    verification_date DATETIME2(0) NOT NULL,
+    case_id VARCHAR(20),                  -- [cross-DB] ACCIDENT_CASE.case_id (Case DB); NULL when rejected
+
+    CONSTRAINT chk_verify_status
+        CHECK (verification_status IN ('Verified', 'Rejected'))
 );
 GO
 
-CREATE TABLE dbo.accident_report (
-    report_id         INT IDENTITY(1, 1) PRIMARY KEY,
-    reporter_name     NVARCHAR(150) NOT NULL,
-    report_type       NVARCHAR(50)  NOT NULL,
-    date_submitted    DATETIME2(0)  NOT NULL DEFAULT SYSDATETIME(),
-    reporter_contact  NVARCHAR(50)  NOT NULL,
-    statement         NVARCHAR(MAX) NOT NULL,
-    status            NVARCHAR(20)  NOT NULL DEFAULT N'Pending',
-    latitude          DECIMAL(9, 6) NOT NULL,
-    longitude         DECIMAL(9, 6) NOT NULL,
-    -- Photos sent with a report are stored in case_evidence (Case DB) with this report_id and evidence_stage 'Report'.
-    user_id          INT NOT NULL,          -- [cross-DB] users.user_id (User DB, MySQL)
-    verify_id         INT NULL,              -- NULL until traffic police verify or reject
-    CONSTRAINT chk_report_status CHECK (status IN (N'Pending', N'Verified', N'Rejected')),
-    CONSTRAINT chk_report_lat CHECK (latitude BETWEEN -90 AND 90),
-    CONSTRAINT chk_report_lng CHECK (longitude BETWEEN -180 AND 180),
-    CONSTRAINT fk_report_verify FOREIGN KEY (verify_id) REFERENCES dbo.accident_verify (verify_id)
+CREATE TABLE dbo.ACCIDENT_REPORT (
+    report_id VARCHAR(20) PRIMARY KEY,
+    reporter_name NVARCHAR(150) NOT NULL,
+    report_type VARCHAR(80) NOT NULL,
+    date_submitted DATETIME2(0) NOT NULL,
+    reporter_contact VARCHAR(50) NOT NULL,
+    statement NVARCHAR(2000) NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    latitude DECIMAL(10,7) NOT NULL,
+    longitude DECIMAL(10,7) NOT NULL,
+    -- Photos sent with a report are stored in CASE_EVIDENCE (Case DB) with this report_id and evidence_stage 'Report'.
+    user_id VARCHAR(20) NOT NULL,         -- [cross-DB] USERS.user_id (User DB)
+    verify_id VARCHAR(20),                -- NULL until traffic police verify or reject
+
+    CONSTRAINT chk_report_status
+        CHECK (status IN ('Pending', 'Verified', 'Rejected')),
+
+    CONSTRAINT chk_report_latitude
+        CHECK (latitude BETWEEN -90 AND 90),
+
+    CONSTRAINT chk_report_longitude
+        CHECK (longitude BETWEEN -180 AND 180),
+
+    CONSTRAINT fk_report_verify
+        FOREIGN KEY (verify_id)
+        REFERENCES dbo.ACCIDENT_VERIFY(verify_id)
 );
 GO
 
-CREATE TABLE dbo.accident_location (
-    location_id           INT IDENTITY(1, 1) PRIMARY KEY,
-    location_description  NVARCHAR(255) NOT NULL,
-    location_verified     BIT NOT NULL DEFAULT 0,
-    report_id             INT NOT NULL,
-    CONSTRAINT fk_location_report FOREIGN KEY (report_id) REFERENCES dbo.accident_report (report_id) ON DELETE CASCADE
+CREATE TABLE dbo.ACCIDENT_LOCATION (
+    location_id VARCHAR(20) PRIMARY KEY,
+    location_description NVARCHAR(500) NOT NULL,
+    location_verified BIT NOT NULL,
+    report_id VARCHAR(20) NOT NULL,
+
+    CONSTRAINT fk_location_report
+        FOREIGN KEY (report_id)
+        REFERENCES dbo.ACCIDENT_REPORT(report_id)
 );
 GO
 
-CREATE INDEX idx_report_status ON dbo.accident_report (status, date_submitted);
-CREATE INDEX idx_report_user   ON dbo.accident_report (user_id);
-CREATE INDEX idx_location_report ON dbo.accident_location (report_id);
+CREATE INDEX idx_report_status ON dbo.ACCIDENT_REPORT (status, date_submitted);
+CREATE INDEX idx_report_user ON dbo.ACCIDENT_REPORT (user_id);
+CREATE INDEX idx_location_report ON dbo.ACCIDENT_LOCATION (report_id);
 GO
