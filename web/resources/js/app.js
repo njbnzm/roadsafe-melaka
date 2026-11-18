@@ -53,6 +53,16 @@ function initReportMap() {
         if (Number.isFinite(a) && Number.isFinite(b)) place([a, b]);
     }));
 
+    // Suggested places (e.g. accident hotspots on the patrol form) fill the pin and the road name.
+    document.querySelectorAll('[data-spot]').forEach((button) => button.addEventListener('click', () => {
+        const latlng = L.latLng(parseFloat(button.dataset.lat), parseFloat(button.dataset.lng));
+        place(latlng);
+        write(latlng);
+        const road = document.getElementById('road');
+        if (road) road.value = button.dataset.label;
+        status.textContent = `Location set to ${button.dataset.label}.`;
+    }));
+
     document.getElementById('use-location')?.addEventListener('click', (e) => {
         const button = e.currentTarget;
         if (!navigator.geolocation) {
@@ -116,6 +126,20 @@ function initSubmitting() {
     });
 }
 
+/* Patrol crew: the team leader cannot also be ticked as an "other officer". */
+function initCrewLeader() {
+    const leader = document.getElementById('leader');
+    if (!leader) return;
+    const sync = () => document.querySelectorAll('input[name="crew[]"]').forEach((box) => {
+        const isLeader = box.value === leader.value;
+        box.disabled = isLeader;
+        if (isLeader) box.checked = false;
+        box.closest('label')?.classList.toggle('opacity-50', isLeader);
+    });
+    leader.addEventListener('change', sync);
+    sync();
+}
+
 /* Mobile navigation toggle. */
 function initNavToggle() {
     document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
@@ -132,4 +156,5 @@ initReportMap();
 initPointMaps();
 initDialogs();
 initSubmitting();
+initCrewLeader();
 initNavToggle();

@@ -257,16 +257,25 @@
 
             {{-- Traffic violations, from PostgreSQL on the Ubuntu VM --}}
             <section class="card" aria-labelledby="violations-heading">
-                <div class="card-head"><h2 id="violations-heading">Traffic violations</h2><span class="source-tag">PostgreSQL, Ubuntu VM</span></div>
+                <div class="card-head">
+                    <h2 id="violations-heading">Traffic violations</h2>
+                    <span class="source-tag">PostgreSQL, Ubuntu VM</span>
+                </div>
                 @if ($violationsError)
                     <x-db-error :message="$violationsError" />
-                @elseif ($violations->isEmpty())
-                    <p class="p-4 text-sm text-rs-muted">No violations are recorded against this case.</p>
                 @else
-                    <ul class="px-4 pb-2">
+                    @if ($violations->isEmpty())
+                        <p class="px-4 pt-4 text-sm text-rs-muted">No violations are recorded against this case.</p>
+                    @endif
+                    @if ($people->isNotEmpty() && $violationTypes->isNotEmpty())
+                        <div class="px-4 pt-3"><button type="button" class="btn btn-outline btn-sm" data-dialog-open="case-violation-dialog"><x-lucide-ticket aria-hidden="true" />Record a violation</button></div>
+                    @elseif ($people->isEmpty())
+                        <p class="px-4 pt-2 text-sm text-rs-muted">Add the people involved first, then record a violation against the driver or rider at fault.</p>
+                    @endif
+                    <ul class="px-4 pb-2 pt-1">
                         @foreach ($violations as $v)
                             <li class="border-t border-rs-line py-3 text-sm first:border-t-0">
-                                <p class="font-semibold">{{ $v->violation_name }} <span class="font-normal text-rs-muted">· {{ $v->violation_id }}</span></p>
+                                <p><a href="{{ route('police.violations.show', $v->violation_id) }}" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">{{ $v->violation_name }} · {{ $v->violation_id }}</a></p>
                                 <p class="text-rs-muted">{{ $v->identity_id ? ($personNames[$v->identity_id] ?? $v->identity_id).' · ' : '' }}{{ $date($v->violation_date) }}@if ($v->outcome_type) · {{ $v->outcome_type }}, {{ strtolower($v->outcome_status) }}@endif</p>
                             </li>
                         @endforeach
@@ -277,6 +286,45 @@
     </div>
 
     {{-- Dialogs --}}
+    @if ($people->isNotEmpty() && $violationTypes->isNotEmpty())
+        {{-- Writes to the Enforcement database (PostgreSQL, Ubuntu VM); the offender is a person from this case (MySQL). --}}
+        <x-dialog id="case-violation-dialog" title="Record a violation for {{ $case->case_id }}" bag="caseViolation">
+            <form method="POST" action="{{ route('police.cases.violations', $case->case_id) }}" class="grid gap-4 p-5" data-submitting="Recording...">
+                @csrf
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="field">
+                        <label for="cv-person">Offender</label>
+                        <select id="cv-person" name="identity_id" autofocus class="input" @error('identity_id', 'caseViolation') aria-invalid="true" aria-describedby="cv-person-error" @enderror>
+                            @foreach ($people as $p)<option value="{{ $p->identity_id }}" @selected(old('identity_id') === $p->identity_id)>{{ $p->full_name }} ({{ $p->role_name }})</option>@endforeach
+                        </select>
+                        @error('identity_id', 'caseViolation') <p id="cv-person-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="cv-type">Offence</label>
+                        <select id="cv-type" name="violation_type_id" class="input">
+                            @foreach ($violationTypes as $id => $name)<option value="{{ $id }}" @selected(old('violation_type_id') === $id)>{{ $name }}</option>@endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="cv-date">When the offence happened</label>
+                    <input id="cv-date" name="violation_date" type="datetime-local" class="input"
+                           value="{{ old('violation_date', \Illuminate\Support\Carbon::parse($case->created_date)->format('Y-m-d\TH:i')) }}"
+                           @error('violation_date', 'caseViolation') aria-invalid="true" aria-describedby="cv-date-error" @enderror>
+                    @error('violation_date', 'caseViolation') <p id="cv-date-error" class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div class="field">
+                    <label for="cv-description">What the investigation found</label>
+                    <input id="cv-description" name="description" type="text" maxlength="500" class="input" value="{{ old('description') }}"
+                           placeholder="e.g. Skid marks show about 90 km/h in a 60 zone">
+                </div>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary"><span data-label>Record violation</span></button>
+                </div>
+            </form>
+        </x-dialog>
+    @endif
     <x-dialog id="person-dialog" title="Add a person to {{ $case->case_id }}" bag="person">
         <form method="POST" action="{{ route('police.cases.people', $case->case_id) }}" class="grid gap-4 p-5" data-submitting="Adding...">
             @csrf

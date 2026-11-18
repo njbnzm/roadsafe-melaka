@@ -6,6 +6,8 @@ use App\Http\Controllers\Inspector\DashboardController as InspectorDashboard;
 use App\Http\Controllers\It\UserController;
 use App\Http\Controllers\Police\CaseController as PoliceCases;
 use App\Http\Controllers\Police\DashboardController as PoliceDashboard;
+use App\Http\Controllers\Police\PatrolController as PolicePatrols;
+use App\Http\Controllers\Police\ViolationController as PoliceViolations;
 use App\Http\Controllers\Police\ReportController as PoliceReports;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +53,28 @@ Route::middleware(['auth', 'role:police'])->prefix('police')->name('police.')->g
         Route::patch('/people/{person}', [PoliceCases::class, 'updatePerson'])->name('people.update');
         Route::post('/statements', [PoliceCases::class, 'addStatement'])->name('statements');
         Route::get('/statements/{statement}', [PoliceCases::class, 'statementFile'])->name('statements.file');
+        Route::post('/violations', [PoliceViolations::class, 'storeForCase'])->name('violations');
+    });
+
+    // Traffic enforcement: patrols, violations and outcomes (DFD 5.0)
+    Route::get('/patrols', [PolicePatrols::class, 'index'])->name('patrols.index');
+    Route::get('/patrols/new', [PolicePatrols::class, 'create'])->name('patrols.create');
+    Route::post('/patrols', [PolicePatrols::class, 'store'])->name('patrols.store');
+    Route::prefix('/patrols/{activity}')->name('patrols.')->group(function () {
+        Route::get('/', [PolicePatrols::class, 'show'])->name('show');
+        Route::post('/status', [PolicePatrols::class, 'updateStatus'])->name('status');
+        Route::post('/crew', [PolicePatrols::class, 'addCrew'])->name('crew');
+        Route::delete('/crew/{officer}', [PolicePatrols::class, 'removeCrew'])->name('crew.remove');
+        Route::post('/violations', [PoliceViolations::class, 'storeForPatrol'])->name('violations');
+    });
+
+    Route::get('/violations', [PoliceViolations::class, 'index'])->name('violations.index');
+    Route::prefix('/violations/{violation}')->name('violations.')->group(function () {
+        Route::get('/', [PoliceViolations::class, 'show'])->name('show');
+        Route::post('/evidence', [PoliceViolations::class, 'addEvidence'])->name('evidence');
+        Route::get('/evidence/{evidence}', [PoliceViolations::class, 'evidenceFile'])->name('evidence.file');
+        Route::post('/outcomes', [PoliceViolations::class, 'addOutcome'])->name('outcomes');
+        Route::patch('/outcomes/{outcome}', [PoliceViolations::class, 'updateOutcome'])->name('outcomes.update');
     });
 });
 

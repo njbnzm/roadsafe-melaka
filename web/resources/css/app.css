@@ -112,7 +112,9 @@
     .input:focus { @apply border-rs-blue outline-3 outline-offset-0 outline-rs-blue/25; }
     .input[aria-invalid='true'] { @apply border-rs-red; }
 
-    .table-wrap { @apply overflow-x-auto; }
+    /* relative: screen-reader-only labels inside a wide table are absolutely positioned;
+       without it they escape the scroll box and widen the whole page on phones. */
+    .table-wrap { @apply relative overflow-x-auto; }
     .data-table { @apply w-full border-collapse text-sm; }
     .data-table th {
         @apply whitespace-nowrap bg-[#f8fafc] px-4 py-2.5 text-left text-xs font-semibold text-rs-muted;

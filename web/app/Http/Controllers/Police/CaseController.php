@@ -142,6 +142,8 @@ class CaseController extends Controller
             ->where('v.case_id', $caseId)
             ->orderBy('v.violation_date')
             ->get(['v.violation_id', 'v.identity_id', 'v.violation_date', 't.violation_name', 'o.outcome_type', 'o.outcome_status']), collect());
+        [$violationTypes] = Databases::attempt('enforcement', fn ($e) => $e->table('violation_type')
+            ->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'), collect());
 
         $names = People::names(collect()
             ->merge($assignments->pluck('officer_id'))->merge($logs->pluck('officer_id'))
@@ -157,7 +159,7 @@ class CaseController extends Controller
 
         return view('police.cases.show', compact(
             'case', 'assignments', 'logs', 'evidence', 'vehicles', 'people', 'statements', 'lookups',
-            'origin', 'originError', 'inspections', 'inspectionsError', 'violations', 'violationsError',
+            'origin', 'originError', 'inspections', 'inspectionsError', 'violations', 'violationsError', 'violationTypes',
             'names', 'availableOfficers', 'personNames',
         ));
     }

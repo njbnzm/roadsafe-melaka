@@ -53,7 +53,7 @@
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         {{-- The main job of this screen: the verification queue, oldest first. --}}
-        <section class="card" aria-labelledby="queue-heading">
+        <section class="card min-w-0" aria-labelledby="queue-heading">
             <div class="card-head">
                 <h2 id="queue-heading">Waiting for verification, oldest first</h2>
                 <a href="{{ route('police.reports.index') }}" class="text-sm font-semibold text-rs-blue underline">All reports</a>
@@ -112,7 +112,7 @@
             </section>
 
             <section class="card" aria-labelledby="patrol-heading">
-                <div class="card-head"><h2 id="patrol-heading">Coming up: patrols and roadblocks</h2></div>
+                <div class="card-head"><h2 id="patrol-heading">Coming up: patrols and roadblocks</h2><a href="{{ route('police.patrols.index') }}" class="text-sm font-semibold text-rs-blue underline">All patrols</a></div>
                 @if ($patrolsError)
                     <x-db-error :message="$patrolsError" />
                 @elseif ($patrols->isEmpty())
@@ -122,7 +122,7 @@
                         @foreach ($patrols as $patrol)
                             <li class="border-t border-rs-line py-3 first:border-t-0">
                                 <div class="flex items-start justify-between gap-2">
-                                    <p class="font-semibold">{{ $patrol->activity_name }}</p>
+                                    <a href="{{ route('police.patrols.show', $patrol->activity_id) }}" class="font-semibold text-rs-blue underline">{{ $patrol->activity_name }}</a>
                                     <x-status-badge :status="$patrol->status" />
                                 </div>
                                 <p class="text-sm text-rs-muted">{{ \Illuminate\Support\Carbon::parse($patrol->start_time)->format('D j M, g:i a') }}
