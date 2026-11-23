@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Databases;
+use App\Support\RiskWindow;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -14,21 +16,24 @@ use Illuminate\View\View;
 class HotspotController extends Controller
 {
     /** Public page: risk zones only. Individual reports are not shown to the public. */
-    public function public(): View
+    public function public(Request $request): View
     {
-        [$zones, $zonesError] = $this->zones();
+        $window = RiskWindow::fromRequest($request);
+        [$zones, $zonesError] = $this->zones($window);
 
         return view('hotspots.public', [
             'zones' => $zones,
             'zonesError' => $zonesError,
+            'window' => $window,
             'mapData' => ['zones' => $this->zoneMarkers($zones)],
         ]);
     }
 
     /** Staff map for police and road inspectors, with switchable layers. */
-    public function portal(): View
+    public function portal(Request $request): View
     {
-        [$zones, $zonesError] = $this->zones();
+        $window = RiskWindow::fromRequest($request);
+        [$zones, $zonesError] = $this->zones($window);
 
         [$accidents, $accidentsError] = Databases::attempt('reports', fn ($db) => $db->table('ACCIDENT_REPORT as r')
             ->join('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
@@ -58,6 +63,7 @@ class HotspotController extends Controller
         return view('hotspots.portal', [
             'zones' => $zones,
             'zonesError' => $zonesError,
+            'window' => $window,
             'layerErrors' => $layerErrors,
             'counts' => ['accidents' => $accidents->count(), 'hazards' => $hazards->count(), 'patrols' => $patrols->count()],
             'mapData' => [
@@ -81,11 +87,12 @@ class HotspotController extends Controller
         ]);
     }
 
-    /** The latest model run, highest risk first. */
-    private function zones(): array
+    /** The latest model run for the chosen window (1, 7 or 30 days), highest risk first. */
+    private function zones(int $window): array
     {
         return Databases::attempt('cases', fn ($db) => $db->table('HOTSPOT_PREDICTION')
-            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->max('generated_at'))
+            ->where('window_days', $window)
+            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->where('window_days', $window)->max('generated_at'))
             ->orderByDesc('risk_score')
             ->get(), collect());
     }
@@ -96,7 +103,7 @@ class HotspotController extends Controller
             'lat' => (float) $z->centre_latitude, 'lng' => (float) $z->centre_longitude,
             'radius' => (int) $z->radius_m, 'level' => $z->risk_level,
             'title' => $z->zone_label,
-            'detail' => round($z->risk_score * 100).'% chance of another accident within '.$z->window_days.' days ('.$z->risk_level.')',
+            'detail' => round($z->risk_score * 100).'% chance of another accident '.($z->window_days === 1 ? 'within 24 hours' : 'within '.$z->window_days.' days').' ('.$z->risk_level.')',
         ])->values();
     }
 }

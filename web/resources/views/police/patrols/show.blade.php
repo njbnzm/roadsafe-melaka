@@ -53,13 +53,14 @@
             @else
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th scope="col">Violation</th><th scope="col">Time</th><th scope="col">Outcome</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+                        <thead><tr><th scope="col">Violation</th><th scope="col">Offender</th><th scope="col">Time</th><th scope="col">Outcome</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
                         <tbody>
                         @foreach ($violations as $v)
                             <tr>
                                 <td><span class="id">{{ $v->violation_id }}</span><span class="block min-w-40">{{ $v->violation_name }}</span></td>
+                                <td class="min-w-36">{{ $v->offender_name }}@if ($v->vehicle_plate)<span class="block text-xs text-rs-muted">{{ $v->vehicle_plate }}</span>@endif</td>
                                 <td class="whitespace-nowrap">{{ Carbon::parse($v->violation_date)->format('g:i a') }}</td>
-                                <td>@if ($v->outcome_type){{ $v->outcome_type }} <x-status-badge :status="$v->outcome_status" class="ml-1" />@else<span class="text-rs-muted">Not recorded</span>@endif</td>
+                                <td>@if ($v->outcome_type){{ $v->outcome_type }}@else<span class="text-rs-muted">Not recorded</span>@endif</td>
                                 <td class="text-right"><a href="{{ route('police.violations.show', $v->violation_id) }}" class="btn btn-outline btn-sm">Open<span class="sr-only"> {{ $v->violation_id }}</span></a></td>
                             </tr>
                         @endforeach
@@ -125,9 +126,31 @@
         <x-dialog id="violation-dialog" title="Record a violation during {{ $activity->activity_id }}" bag="violation">
             <form method="POST" action="{{ route('police.patrols.violations', $activity->activity_id) }}" class="grid gap-4 p-5" data-submitting="Recording...">
                 @csrf
+                <fieldset class="grid gap-4 sm:grid-cols-2">
+                    <legend class="mb-1 font-semibold">Person stopped</legend>
+                    <div class="field sm:col-span-2">
+                        <label for="offender_name">Full name <span class="text-rs-red" aria-hidden="true">*</span></label>
+                        <input id="offender_name" name="offender_name" type="text" maxlength="150" required autofocus class="input" value="{{ old('offender_name') }}"
+                               placeholder="As on their IC or licence, e.g. Muhammad Hakim bin Rosli"
+                               @error('offender_name', 'violation') aria-invalid="true" aria-describedby="offender_name-error" @enderror>
+                        @error('offender_name', 'violation') <p id="offender_name-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="offender_ic">IC number</label>
+                        <input id="offender_ic" name="offender_ic" type="text" inputmode="numeric" maxlength="14" class="input tabular-nums" placeholder="900101-04-5123" data-ic-input
+                               value="{{ old('offender_ic') }}" @error('offender_ic', 'violation') aria-invalid="true" aria-describedby="offender_ic-error" @enderror>
+                        @error('offender_ic', 'violation') <p id="offender_ic-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="vehicle_plate">Vehicle plate</label>
+                        <input id="vehicle_plate" name="vehicle_plate" type="text" maxlength="20" class="input uppercase" placeholder="MCD 4821" autocapitalize="characters"
+                               value="{{ old('vehicle_plate') }}" @error('vehicle_plate', 'violation') aria-invalid="true" aria-describedby="vehicle_plate-error" @enderror>
+                        @error('vehicle_plate', 'violation') <p id="vehicle_plate-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                </fieldset>
                 <div class="field">
                     <label for="violation_type_id">Offence</label>
-                    <select id="violation_type_id" name="violation_type_id" autofocus class="input">
+                    <select id="violation_type_id" name="violation_type_id" class="input">
                         @foreach ($types as $id => $name)<option value="{{ $id }}" @selected(old('violation_type_id') === $id)>{{ $name }}</option>@endforeach
                     </select>
                 </div>

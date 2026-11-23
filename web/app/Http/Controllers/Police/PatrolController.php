@@ -65,9 +65,11 @@ class PatrolController extends Controller
     public function create(): View
     {
         // Accident hotspot data feeds patrol planning (DFD: D3 to 5.0). Use the AI prediction when it exists,
+        // Patrols are planned a week ahead, so this uses the 7-day prediction;
         // otherwise the roads with the most verified accidents in the last 180 days.
         [$predicted] = Databases::attempt('cases', fn ($db) => $db->table('HOTSPOT_PREDICTION')
-            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->max('generated_at'))
+            ->where('window_days', 7)
+            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->where('window_days', 7)->max('generated_at'))
             ->orderByDesc('risk_score')->limit(5)
             ->get(['zone_label as label', 'centre_latitude as lat', 'centre_longitude as lng', 'risk_level', 'risk_score']), collect());
 
@@ -171,7 +173,7 @@ class PatrolController extends Controller
             ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
             ->where('v.activity_id', $activityId)
             ->orderBy('v.violation_date')
-            ->get(['v.violation_id', 'v.violation_date', 'v.description', 't.violation_name', 'o.outcome_type', 'o.outcome_status']);
+            ->get(['v.violation_id', 'v.violation_date', 'v.description', 'v.offender_name', 'v.vehicle_plate', 't.violation_name', 'o.outcome_type']);
         $types = $db->table('violation_type')->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id');
 
         $names = People::names($crew->pluck('traffic_police_id')->push($activity->assigned_by_traffic_police_id));

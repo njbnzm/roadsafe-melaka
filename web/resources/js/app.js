@@ -98,6 +98,47 @@ function initPointMaps() {
     });
 }
 
+/*
+ * Tap-to-pin map writing to two hidden inputs, e.g. a hazard's spot inside a dialog.
+ * A map in a closed dialog has no size, so it is built the first time it becomes visible.
+ */
+function initPickMaps() {
+    document.querySelectorAll('[data-pick-map]').forEach((el) => {
+        const lat = document.getElementById(el.dataset.latInput);
+        const lng = document.getElementById(el.dataset.lngInput);
+        const status = document.getElementById(el.dataset.status);
+        let map = null;
+        let marker = null;
+
+        const place = (latlng, pan = true) => {
+            if (marker) marker.setLatLng(latlng);
+            else marker = pin(latlng).addTo(map);
+            if (pan) map.setView(latlng, Math.max(map.getZoom(), 16));
+        };
+        const build = () => {
+            const start = lat.value && lng.value ? [+lat.value, +lng.value] : null;
+            map = L.map(el, { scrollWheelZoom: false }).setView(start || MELAKA, start ? 16 : 11);
+            tiles(map);
+            if (start) place(start);
+            map.on('click', (e) => {
+                place(e.latlng, false);
+                lat.value = e.latlng.lat.toFixed(7);
+                lng.value = e.latlng.lng.toFixed(7);
+                if (status) status.textContent = 'Hazard pinned on the map.';
+            });
+            lat.addEventListener('change', () => {
+                if (lat.value && lng.value) place([+lat.value, +lng.value]);
+            });
+        };
+
+        new ResizeObserver(() => {
+            if (!el.offsetWidth) return;
+            if (!map) build();
+            else map.invalidateSize();
+        }).observe(el);
+    });
+}
+
 /* Hotspot map: AI risk zones as circles; on the staff map, accidents, hazards and patrols as switchable layers. */
 const RISK_COLOURS = { Critical: '#b3261e', High: '#c2410c', Medium: '#dca604', Low: '#15803d' };
 
@@ -221,7 +262,7 @@ function initGeolocateButtons() {
         const status = document.getElementById(button.dataset.status);
         button.addEventListener('click', () => {
             if (!navigator.geolocation) {
-                status.textContent = 'This browser cannot share its location. Type the coordinates instead.';
+                status.textContent = 'This browser cannot share its location. Tap the map instead.';
                 return;
             }
             button.disabled = true;
@@ -230,11 +271,12 @@ function initGeolocateButtons() {
                 (pos) => {
                     lat.value = pos.coords.latitude.toFixed(7);
                     lng.value = pos.coords.longitude.toFixed(7);
+                    lat.dispatchEvent(new Event('change'));
                     status.textContent = 'Location filled in from this device.';
                     button.disabled = false;
                 },
                 () => {
-                    status.textContent = 'Location was not shared. Type the coordinates instead.';
+                    status.textContent = 'Location was not shared. Tap the map instead.';
                     button.disabled = false;
                 },
                 { enableHighAccuracy: true, timeout: 10000 },
@@ -270,7 +312,80 @@ function initRoleFields() {
     sync();
 }
 
+/* Show/hide password buttons. */
+function initPasswordToggles() {
+    document.querySelectorAll('[data-toggle-password]').forEach((button) => {
+        const input = document.getElementById(button.dataset.togglePassword);
+        button.addEventListener('click', () => {
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            button.textContent = show ? 'Hide' : 'Show';
+            button.setAttribute('aria-pressed', String(show));
+        });
+    });
+}
+
+/*
+ * Password strength: one point each for length (8+), mixed case, a number and a symbol,
+ * with a bonus for 12+ characters. It guides the person while they type; the server still
+ * enforces the minimum (8 characters, mixed case, a number).
+ */
+function initStrengthMeters() {
+    const levels = [
+        { label: 'Too weak', colour: '#b3261e' },
+        { label: 'Weak', colour: '#c2410c' },
+        { label: 'Fair', colour: '#dca604' },
+        { label: 'Good', colour: '#15803d' },
+        { label: 'Strong', colour: '#15803d' },
+    ];
+    document.querySelectorAll('[data-strength-input]').forEach((input) => {
+        const meter = document.getElementById(input.dataset.strengthInput);
+        const bars = meter.querySelectorAll('[data-strength-bar]');
+        const label = meter.querySelector('[data-strength-label]');
+        const update = () => {
+            const v = input.value;
+            meter.hidden = v.length === 0;
+            const checks = {
+                length: v.length >= 8,
+                case: /[a-z]/.test(v) && /[A-Z]/.test(v),
+                number: /\d/.test(v),
+                symbol: /[^A-Za-z0-9]/.test(v),
+            };
+            let score = Object.values(checks).filter(Boolean).length;
+            if (!checks.length) score = Math.min(score, 1);
+            if (v.length >= 12 && score >= 3) score = 4;
+            const level = levels[score];
+            bars.forEach((bar, i) => { bar.style.background = i < score ? level.colour : ''; });
+            label.textContent = level.label;
+            label.style.color = level.colour;
+            Object.entries(checks).forEach(([key, ok]) => {
+                const item = meter.querySelector(`[data-check="${key}"]`);
+                item.textContent = `${ok ? '✓' : '·'} ${item.textContent.replace(/^[✓·] /, '')}`;
+                item.style.color = ok ? '#15803d' : '';
+            });
+        };
+        input.addEventListener('input', update);
+        update();
+    });
+}
+
+/* IC number: digits only, dashes added as the person types (900101-04-5123). */
+function initIcInputs() {
+    document.querySelectorAll('[data-ic-input]').forEach((input) => {
+        input.addEventListener('input', () => {
+            const d = input.value.replace(/\D/g, '').slice(0, 12);
+            input.value = [d.slice(0, 6), d.slice(6, 8), d.slice(8, 12)].filter(Boolean).join('-');
+        });
+    });
+}
+
 /* Mobile navigation toggle. */
+function initAutoSubmit() {
+  document.querySelectorAll('select[data-autosubmit]').forEach((select) => {
+    select.addEventListener('change', () => select.form.requestSubmit());
+  });
+}
+
 function initNavToggle() {
     document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
         const target = document.getElementById(button.getAttribute('aria-controls'));
@@ -291,4 +406,9 @@ initCrewLeader();
 initGeolocateButtons();
 initFillFromSelect();
 initRoleFields();
+initPasswordToggles();
+initStrengthMeters();
+initIcInputs();
 initNavToggle();
+initPickMaps();
+initAutoSubmit();

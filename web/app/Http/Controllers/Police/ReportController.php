@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Police;
 
 use App\Http\Controllers\Controller;
+use App\Support\Audit;
 use App\Support\Databases;
 use App\Support\NextId;
 use App\Support\People;
@@ -69,7 +70,9 @@ class ReportController extends Controller
                 ->where('c.case_id', $report->case_id)->first(['c.*', 's.case_status_name']))
             : [null, null];
 
-        $reporterAccount = People::names([$report->user_id])->get($report->user_id);
+        // The reporter's account (User DB) for the IC number, which officers recognise more easily than an internal ID.
+        [$reporterAccount] = Databases::attempt('users', fn ($db) => $db->table('USERS')
+            ->where('user_id', $report->user_id)->first(['full_name', 'ic_number']));
 
         return view('police.reports.show', compact('report', 'evidence', 'evidenceError', 'case', 'caseError', 'reporterAccount'));
     }
@@ -142,6 +145,8 @@ class ReportController extends Controller
             return back()->with('error', 'The report was not verified because one of the databases did not respond. Nothing was changed. Try again.');
         }
 
+        Audit::log('Verify report', 'Accident Reporting', $reportId, "Opened case {$caseId}");
+
         return redirect()->route('police.cases.show', $caseId)
             ->with('success', "{$reportId} verified. Case {$caseId} is open and assigned to you. Start by adding the vehicles and people involved.");
     }
@@ -178,6 +183,8 @@ class ReportController extends Controller
         if ($result !== 'done') {
             return back()->with('error', "{$reportId} was already {$result} by another officer.");
         }
+
+        Audit::log('Reject report', 'Accident Reporting', $reportId, 'No case opened');
 
         return redirect()->route('police.reports.index')->with('success', "{$reportId} rejected. No case was opened.");
     }

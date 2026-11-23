@@ -37,29 +37,64 @@ class InspectionTest extends TestCase
         $this->assertSame($openCase, $db->table('inspection_schedule')->where('schedule_id', $id)->value('case_id'));
 
         // Hazards wait until the inspection starts.
-        $hazard = ['hazard_type' => 'Pothole', 'severity_level' => 'High', 'latitude' => 2.2668, 'longitude' => 102.2797,
+        $hazard = ['hazard_type' => 'Pothole', 'severity_level' => 'Critical', 'latitude' => 2.2668, 'longitude' => 102.2797,
+            'location_description' => 'Left lane, 50 m before the MITC junction',
             'photo' => UploadedFile::fake()->image('pothole.jpg')];
         $this->actingAs($inspector)->post(route('inspector.inspections.hazards', $id), $hazard)->assertSessionHas('error');
 
         $this->actingAs($inspector)->post(route('inspector.inspections.status', $id), ['status' => 'In Progress'])->assertSessionHas('success');
+        $this->assertNotNull($db->table('inspection_schedule')->where('schedule_id', $id)->value('started_at'));
         $this->actingAs($inspector)->post(route('inspector.inspections.hazards', $id), $hazard)->assertSessionHasNoErrors();
         $h = $db->table('hazard_record')->where('schedule_id', $id)->first();
         Storage::disk('local')->assertExists($h->image_url);
 
-        $this->actingAs($inspector)->post(route('inspector.hazards.actions', $h->hazard_id), [
-            'action_details' => 'Patch and resurface the damaged section', 'assigned_agency' => 'JKR Melaka',
-        ])->assertSessionHasNoErrors();
-        $actionId = $db->table('corrective_action')->where('hazard_id', $h->hazard_id)->value('action_id');
+        $this->assertSame('Left lane, 50 m before the MITC junction', $h->location_description);
+
+        // A maintenance request names who does the work; a critical hazard is due within 24 hours.
+        $request = ['action_details' => 'Patch and resurface the damaged section', 'assigned_agency' => 'JKR Melaka'];
+        $this->actingAs($inspector)->post(route('inspector.hazards.actions', $h->hazard_id), $request)
+            ->assertSessionHasErrors(['assigned_to', 'workers_needed'], null, 'action-'.$h->hazard_id);
+        $this->actingAs($inspector)->post(route('inspector.hazards.actions', $h->hazard_id), $request + ['assigned_to' => 'JKR crew B', 'workers_needed' => 4])
+            ->assertSessionHasNoErrors();
+        $action = $db->table('corrective_action')->where('hazard_id', $h->hazard_id)->first();
+        $this->assertEqualsWithDelta(24 * 60, now()->diffInMinutes(\Illuminate\Support\Carbon::parse($action->due_at)), 2);
+        $actionId = $action->action_id;
 
         // Completing a repair stamps the time; reopening it clears it.
         $this->actingAs($inspector)->patch(route('inspector.actions.update', $actionId), ['action_status' => 'Completed'])->assertSessionHas('success');
         $this->assertNotNull($db->table('corrective_action')->where('action_id', $actionId)->value('completed_at'));
+        $this->assertNotNull($db->table('corrective_action')->where('action_id', $actionId)->value('start_at'));
         $this->actingAs($inspector)->patch(route('inspector.actions.update', $actionId), ['action_status' => 'In Progress'])->assertSessionHas('success');
         $this->assertNull($db->table('corrective_action')->where('action_id', $actionId)->value('completed_at'));
 
         $this->actingAs($inspector)->get(route('inspector.inspections.show', $id))->assertOk()->assertSee('Pothole')->assertSee($actionId);
         $this->actingAs($inspector)->post(route('inspector.inspections.status', $id), ['status' => 'Completed'])->assertSessionHas('success');
         $this->actingAs($inspector)->post(route('inspector.inspections.status', $id), ['status' => 'In Progress'])->assertSessionHasErrors('status');
+
+        // The result goes into the case's investigation log for the police.
+        $this->assertTrue(DB::connection('cases')->table('INVESTIGATION_LOG')->where('case_id', $openCase)
+            ->where('findings', 'like', "Road inspection {$id} completed%Pothole (Critical)%")->exists());
+    }
+
+    public function test_accept_a_police_request(): void
+    {
+        $inspector = $this->inspector();
+        $db = DB::connection('inspections');
+        $id = \App\Support\NextId::for($db, 'inspection_schedule', 'schedule_id', 'SCH');
+        $db->table('inspection_schedule')->insert([
+            'schedule_id' => $id, 'inspection_date' => now(), 'location_area' => 'Jalan Test', 'status' => 'Requested',
+            'request_note' => 'Check the drain cover.', 'requested_by' => 'USR0002',
+        ]);
+
+        $this->actingAs($inspector)->get(route('inspector.inspections.index', ['view' => 'requests']))->assertOk()->assertSee('Jalan Test');
+        $this->actingAs($inspector)->get(route('inspector.inspections.show', $id))->assertOk()->assertSee('Check the drain cover.')->assertSee('Take this request');
+        $this->actingAs($inspector)->post(route('inspector.inspections.accept', $id), ['inspection_date' => now()->addDay()->format('Y-m-d\TH:i')])
+            ->assertRedirect(route('inspector.inspections.show', $id));
+        $row = $db->table('inspection_schedule')->where('schedule_id', $id)->first();
+        $this->assertSame(['Scheduled', 'USR0006'], [$row->status, $row->inspector_id]);
+        // A second inspector cannot take it again.
+        $this->actingAs(User::where('email', 'huda.inspector@example.com')->firstOrFail())
+            ->post(route('inspector.inspections.accept', $id), ['inspection_date' => now()->addDay()->format('Y-m-d\TH:i')])->assertSessionHas('error');
     }
 
     public function test_inspector_must_be_a_road_inspector(): void

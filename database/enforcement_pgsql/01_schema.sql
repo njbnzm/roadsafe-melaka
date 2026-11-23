@@ -71,6 +71,12 @@ CREATE TABLE TRAFFIC_VIOLATION (
     activity_id VARCHAR(20),
     violation_date TIMESTAMP NOT NULL,
     description VARCHAR(500),
+    offender_name VARCHAR(150) NOT NULL,  -- the person stopped or charged
+    offender_ic VARCHAR(14),              -- MyKad number with dashes, e.g. 900101-04-5123
+    vehicle_plate VARCHAR(20),            -- e.g. MCD 4821; NULL for a pedestrian offence
+
+    CONSTRAINT chk_violation_ic
+        CHECK (offender_ic IS NULL OR offender_ic ~ '^[0-9]{6}-[0-9]{2}-[0-9]{4}$'),
 
     CONSTRAINT fk_violation_type
         FOREIGN KEY (violation_type_id)

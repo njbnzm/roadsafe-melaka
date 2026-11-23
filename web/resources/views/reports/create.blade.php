@@ -16,7 +16,7 @@
                     <p class="font-semibold">The report was not sent. Fix {{ $fields->count() === 1 ? 'this' : 'these '.$fields->count() }} first:</p>
                     <ul class="mt-1 list-disc pl-5">
                         @foreach ($fields as $field)
-                            <li><a href="#{{ $field }}" class="underline">{{ $errors->first($field) }}</a></li>
+                            <li><a href="#{{ str_starts_with($field, 'media') ? 'media' : (in_array($field, ['latitude', 'longitude']) ? 'report-map' : $field) }}" class="underline">{{ $errors->first($field) }}</a></li>
                         @endforeach
                     </ul>
                 </div>
@@ -53,7 +53,7 @@
 
                 <div class="field">
                     <span class="label" id="map-label">Pin the exact spot <span class="text-rs-red" aria-hidden="true">*</span></span>
-                    <p class="field-help" id="map-help">Tap the map where the accident happened, or use your current location.</p>
+                    <p class="field-help" id="map-help">Tap the map where the accident happened, or use your current location. Tap again to move the pin.</p>
                     <div id="report-map" class="h-72 rounded-md border border-rs-line sm:h-80" role="application"
                          aria-labelledby="map-label" aria-describedby="map-help"></div>
                     <div class="mt-2 flex flex-wrap items-center gap-3">
@@ -62,25 +62,12 @@
                     </div>
                 </div>
 
-                <details class="text-sm" @if ($errors->has('latitude') || $errors->has('longitude')) open @endif>
-                    <summary class="min-h-11 py-2 font-semibold text-rs-navy">Type the coordinates instead</summary>
-                    <div class="mt-2 grid gap-4 sm:grid-cols-2">
-                        <div class="field">
-                            <label for="latitude">Latitude</label>
-                            <input id="latitude" name="latitude" type="number" step="0.0000001" inputmode="decimal" class="input"
-                                   value="{{ old('latitude') }}" placeholder="2.2668"
-                                   @error('latitude') aria-invalid="true" aria-describedby="latitude-error" @enderror>
-                            @error('latitude') <p id="latitude-error" class="field-error">{{ $message }}</p> @enderror
-                        </div>
-                        <div class="field">
-                            <label for="longitude">Longitude</label>
-                            <input id="longitude" name="longitude" type="number" step="0.0000001" inputmode="decimal" class="input"
-                                   value="{{ old('longitude') }}" placeholder="102.2797"
-                                   @error('longitude') aria-invalid="true" aria-describedby="longitude-error" @enderror>
-                            @error('longitude') <p id="longitude-error" class="field-error">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-                </details>
+                {{-- Filled by tapping the map or by "Use my current location"; nobody types coordinates. --}}
+                <input type="hidden" id="latitude" name="latitude" value="{{ old('latitude') }}">
+                <input type="hidden" id="longitude" name="longitude" value="{{ old('longitude') }}">
+                @if ($errors->has('latitude') || $errors->has('longitude'))
+                    <p id="latitude-error" class="field-error -mt-3">{{ $errors->first('latitude') ?: $errors->first('longitude') }}</p>
+                @endif
             </fieldset>
 
             <fieldset class="card grid gap-5 p-5 sm:p-6">
@@ -100,41 +87,29 @@
                 <div class="field">
                     <label for="statement">Describe what you saw <span class="text-rs-red" aria-hidden="true">*</span></label>
                     <textarea id="statement" name="statement" rows="5" required minlength="20" maxlength="2000" class="input"
+                              placeholder="e.g. A car hit a motorcycle at the junction near the petrol station. The rider is sitting by the road. Traffic is slow towards Ayer Keroh."
                               aria-describedby="statement-help @error('statement') statement-error @enderror"
                               @error('statement') aria-invalid="true" @enderror>{{ old('statement') }}</textarea>
-                    <p id="statement-help" class="field-help">Vehicles involved, direction of travel, road and weather conditions. At least 20 characters.</p>
+                    <p id="statement-help" class="field-help">Vehicles involved, direction of travel, road and weather. 20 to 2000 characters;
+                        if you chose "Others", at least 40, and say what kind of accident it was.</p>
                     @error('statement') <p id="statement-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="field">
-                    <label for="photo">Photo <span class="font-normal text-rs-muted">(optional)</span></label>
-                    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="input py-2"
-                           aria-describedby="photo-help @error('photo') photo-error @enderror" @error('photo') aria-invalid="true" @enderror>
-                    <p id="photo-help" class="field-help">JPG, PNG or WebP, up to 10 MB. Only take one if it is safe.</p>
-                    @error('photo') <p id="photo-error" class="field-error">{{ $message }}</p> @enderror
+                    <label for="media">Photos or videos <span class="font-normal text-rs-muted">(optional)</span></label>
+                    <input id="media" name="media[]" type="file" multiple class="input py-2"
+                           accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"
+                           aria-describedby="media-help @if ($errors->has('media') || $errors->has('media.*')) media-error @endif"
+                           @if ($errors->has('media') || $errors->has('media.*')) aria-invalid="true" @endif>
+                    <p id="media-help" class="field-help">Up to 3 files. Photos: JPG, PNG or WebP. Videos: MP4, MOV or WebM. 50 MB each. Only record if it is safe.</p>
+                    @if ($errors->has('media') || $errors->has('media.*'))
+                        <p id="media-error" class="field-error">{{ $errors->first('media') ?: collect($errors->get('media.*'))->flatten()->first() }}</p>
+                    @endif
                 </div>
             </fieldset>
 
-            <fieldset class="card grid gap-5 p-5 sm:p-6">
-                <legend class="float-left mb-1 w-full font-display text-lg font-semibold">Who is reporting?</legend>
-                <p class="text-sm text-rs-muted">Filled in from your account. Change it if you are reporting for someone else.</p>
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <div class="field">
-                        <label for="reporter_name">Name <span class="text-rs-red" aria-hidden="true">*</span></label>
-                        <input id="reporter_name" name="reporter_name" type="text" required maxlength="150" autocomplete="name" class="input"
-                               value="{{ old('reporter_name', $user->full_name) }}"
-                               @error('reporter_name') aria-invalid="true" aria-describedby="reporter_name-error" @enderror>
-                        @error('reporter_name') <p id="reporter_name-error" class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div class="field">
-                        <label for="reporter_contact">Phone number <span class="text-rs-red" aria-hidden="true">*</span></label>
-                        <input id="reporter_contact" name="reporter_contact" type="tel" required maxlength="50" autocomplete="tel" class="input"
-                               value="{{ old('reporter_contact', $user->phone_number) }}"
-                               @error('reporter_contact') aria-invalid="true" aria-describedby="reporter_contact-error" @enderror>
-                        @error('reporter_contact') <p id="reporter_contact-error" class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-            </fieldset>
+            <p class="text-sm text-rs-muted">Sent as <strong class="text-rs-ink">{{ $user->full_name }}</strong>@if ($user->phone_number), {{ $user->phone_number }}@endif.
+                Traffic police may call this number about the report.</p>
 
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" class="btn btn-accent"><x-lucide-siren aria-hidden="true" /><span data-label>Send report to traffic police</span></button>

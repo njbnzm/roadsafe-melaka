@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Police;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Audit;
 use App\Support\Databases;
 use App\Support\NextId;
 use App\Support\People;
@@ -31,24 +32,23 @@ class CaseController extends Controller
     public const ROLES_IN_CASE = ['Lead Investigator', 'Assisting Officer'];
     public const DAMAGE = ['None', 'Minor', 'Moderate', 'Severe', 'Written off'];
     public const STATEMENT_TYPES = ['Driver statement', 'Rider statement', 'Passenger statement', 'Victim statement', 'Witness statement'];
-    public const FILE_RULE = ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf,mp4', 'max:20480'];
+    public const FILE_RULE = ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:20480'];
+    /** Evidence types that are video recordings; only the public reporter uploads video. */
+    public const VIDEO_TYPES = ['CCTV footage', 'Dashcam footage', 'Video'];
 
     public function index(Request $request): View
     {
         $user = $request->user();
-        $scope = $request->query('scope') === 'all' ? 'all' : 'mine';
         $status = $request->query('status', 'active');
         $search = trim((string) $request->query('q', ''));
 
-        [$data, $error] = Databases::attempt('cases', function ($db) use ($user, $scope, $status, $search) {
+        [$data, $error] = Databases::attempt('cases', function ($db) use ($user, $status, $search) {
             $query = $db->table('ACCIDENT_CASE as c')
                 ->join('CASE_STATUS_LOOKUP as s', 's.case_status_id', '=', 'c.case_status_id')
                 ->select(['c.case_id', 'c.case_name', 'c.created_date', 'c.updated_date', 'c.closed_date', 'c.location_id', 's.case_status_name']);
 
-            if ($scope === 'mine') {
-                $query->whereIn('c.case_id', $db->table('CASE_ASSIGNMENT')
-                    ->where('officer_id', $user->user_id)->where('assignment_status', 'Active')->select('case_id'));
-            }
+            $query->whereIn('c.case_id', $db->table('CASE_ASSIGNMENT')
+                ->where('officer_id', $user->user_id)->whereIn('assignment_status', ['Active', 'Completed'])->select('case_id'));
             if ($status === 'active') {
                 $query->where('c.case_status_id', '<>', self::CLOSED);
             } elseif ($status !== 'all') {
@@ -81,7 +81,7 @@ class CaseController extends Controller
             ->whereIn('location_id', $locationIds)->pluck('location_description', 'location_id'), collect());
         $officers = People::names($data ? $data['leads']->values() : []);
 
-        return view('police.cases.index', compact('data', 'error', 'scope', 'status', 'search', 'locations', 'officers'));
+        return view('police.cases.index', compact('data', 'error', 'status', 'search', 'locations', 'officers'));
     }
 
     public function show(string $caseId): View
@@ -92,6 +92,7 @@ class CaseController extends Controller
             ->where('c.case_id', $caseId)
             ->first(['c.*', 's.case_status_name']);
         abort_if(! $case, 404, "Case {$caseId} does not exist.");
+        $this->requireOfficerOnCase($db, $caseId);
 
         $assignments = $db->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->orderBy('assigned_date')->get();
         $logs = $db->table('INVESTIGATION_LOG')->where('case_id', $caseId)->orderByDesc('log_date')->get();
@@ -113,7 +114,8 @@ class CaseController extends Controller
 
         $lookups = [
             'statuses' => $db->table('CASE_STATUS_LOOKUP')->orderBy('case_status_id')->pluck('case_status_name', 'case_status_id'),
-            'evidenceTypes' => $db->table('CASE_EVIDENCE_TYPE_LOOKUP')->orderBy('evidence_type_id')->pluck('type_name', 'evidence_type_id'),
+            'evidenceTypes' => $db->table('CASE_EVIDENCE_TYPE_LOOKUP')->whereNotIn('type_name', self::VIDEO_TYPES)
+                ->orderBy('evidence_type_id')->pluck('type_name', 'evidence_type_id'),
             'vehicleTypes' => $db->table('VEHICLE_TYPE_LOOKUP')->orderBy('vehicle_type_id')->pluck('vehicle_type_name', 'vehicle_type_id'),
             'legalStatuses' => $db->table('LEGAL_STATUS_LOOKUP')->orderBy('legal_status_id')->pluck('legal_status_name', 'legal_status_id'),
             'injuryStatuses' => $db->table('INJURY_STATUS_LOOKUP')->orderBy('injury_status_id')->pluck('injury_status_name', 'injury_status_id'),
@@ -131,9 +133,9 @@ class CaseController extends Controller
         [$inspections, $inspectionsError] = Databases::attempt('inspections', fn ($i) => $i->table('inspection_schedule as s')
             ->leftJoin('hazard_record as h', 'h.schedule_id', '=', 's.schedule_id')
             ->where('s.case_id', $caseId)
-            ->groupBy('s.schedule_id', 's.inspection_date', 's.location_area', 's.status', 's.inspector_id')
+            ->groupBy('s.schedule_id')
             ->orderBy('s.inspection_date')
-            ->get(['s.schedule_id', 's.inspection_date', 's.location_area', 's.status', 's.inspector_id', DB::raw('COUNT(h.hazard_id) as hazards')]), collect());
+            ->get(['s.*', DB::raw('COUNT(h.hazard_id) as hazards')]), collect());
 
         // Traffic violations recorded against this case (PostgreSQL, Ubuntu VM).
         [$violations, $violationsError] = Databases::attempt('enforcement', fn ($e) => $e->table('traffic_violation as v')
@@ -141,14 +143,14 @@ class CaseController extends Controller
             ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
             ->where('v.case_id', $caseId)
             ->orderBy('v.violation_date')
-            ->get(['v.violation_id', 'v.identity_id', 'v.violation_date', 't.violation_name', 'o.outcome_type', 'o.outcome_status']), collect());
+            ->get(['v.violation_id', 'v.identity_id', 'v.violation_date', 't.violation_name', 'o.outcome_type']), collect());
         [$violationTypes] = Databases::attempt('enforcement', fn ($e) => $e->table('violation_type')
             ->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'), collect());
 
         $names = People::names(collect()
             ->merge($assignments->pluck('officer_id'))->merge($logs->pluck('officer_id'))
             ->merge($evidence->pluck('officer_id'))->merge($statements->pluck('officer_id'))
-            ->merge($inspections->pluck('inspector_id')));
+            ->merge($inspections->pluck('inspector_id'))->merge($inspections->pluck('requested_by'))->filter());
 
         $assignedIds = $assignments->where('assignment_status', 'Active')->pluck('officer_id');
         [$availableOfficers] = Databases::attempt('users', fn ($u) => $u->table('USERS')
@@ -228,48 +230,102 @@ class CaseController extends Controller
         return back()->with('success', 'Finding added to the log.'.($moved ? ' The case is now Under Investigation.' : ''));
     }
 
+    /** Adds one or more officers to help on the case. The officer who verified the report stays the lead. */
     public function addOfficer(Request $request, string $caseId): RedirectResponse
     {
         $db = DB::connection('cases');
         $case = $this->findCase($db, $caseId);
         $data = $request->validateWithBag('officer', [
-            'officer_id' => ['required', 'string'],
-            'role_in_case' => ['required', Rule::in(self::ROLES_IN_CASE)],
-        ]);
+            'officer_ids' => ['required', 'array', 'min:1'],
+            'officer_ids.*' => ['string'],
+        ], ['officer_ids.required' => 'Tick at least one officer to add.']);
+        $ids = array_values(array_unique($data['officer_ids']));
 
-        // The officer lives in the User database, so check there before writing to the Case database.
-        $isPolice = DB::connection('users')->table('USERS')
-            ->where('user_id', $data['officer_id'])->where('role_id', User::ROLE_POLICE)->where('account_status', 'Active')->exists();
-        if (! $isPolice) {
-            return back()->withErrors(['officer_id' => 'Choose an active traffic police officer.'], 'officer');
+        // Officers live in the User database, so check there before writing to the Case database.
+        $valid = DB::connection('users')->table('USERS')
+            ->whereIn('user_id', $ids)->where('role_id', User::ROLE_POLICE)->where('account_status', 'Active')->count();
+        if ($valid !== count($ids)) {
+            return back()->withErrors(['officer_ids' => 'Choose active traffic police officers only.'], 'officer');
         }
-        $already = $db->table('CASE_ASSIGNMENT')->where('case_id', $caseId)
-            ->where('officer_id', $data['officer_id'])->where('assignment_status', 'Active')->exists();
+        $already = $db->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->whereIn('officer_id', $ids)
+            ->whereIn('assignment_status', ['Active', 'Completed'])->exists();
         if ($already) {
-            return back()->withErrors(['officer_id' => 'That officer is already on this case.'], 'officer');
+            return back()->withErrors(['officer_ids' => 'One of those officers is already on this case.'], 'officer');
         }
 
-        $db->transaction(function () use ($db, $case, $data) {
-            if ($data['role_in_case'] === 'Lead Investigator') {
-                // One lead at a time: the current lead becomes an assisting officer.
-                $db->table('CASE_ASSIGNMENT')->where('case_id', $case->case_id)
-                    ->where('role_in_case', 'Lead Investigator')->where('assignment_status', 'Active')
-                    ->update(['role_in_case' => 'Assisting Officer']);
+        $db->transaction(function () use ($db, $case, $ids) {
+            foreach ($ids as $officer) {
+                $db->table('CASE_ASSIGNMENT')->insert([
+                    'case_assignment_id' => NextId::for($db, 'CASE_ASSIGNMENT', 'case_assignment_id', 'ASG'),
+                    'role_in_case' => 'Assisting Officer',
+                    'assigned_date' => now(),
+                    'assignment_status' => $case->case_status_id === self::CLOSED ? 'Completed' : 'Active',
+                    'officer_id' => $officer,
+                    'case_id' => $case->case_id,
+                ]);
             }
-            $db->table('CASE_ASSIGNMENT')->insert([
-                'case_assignment_id' => NextId::for($db, 'CASE_ASSIGNMENT', 'case_assignment_id', 'ASG'),
-                'role_in_case' => $data['role_in_case'],
-                'assigned_date' => now(),
-                'assignment_status' => $case->case_status_id === self::CLOSED ? 'Completed' : 'Active',
-                'officer_id' => $data['officer_id'],
-                'case_id' => $case->case_id,
-            ]);
             $this->touch($db, $case->case_id);
         });
 
-        $name = People::names([$data['officer_id']])->get($data['officer_id'], $data['officer_id']);
+        $names = People::names($ids)->values()->implode(', ');
+        Audit::log('Add officers', 'Accident Case', $caseId, $names);
 
-        return back()->with('success', "{$name} added to the case as {$data['role_in_case']}.");
+        return back()->with('success', "Added to the case: {$names}.");
+    }
+
+    /**
+     * Refers the case to road inspectors (DFD: Accident Hotspot Data to 4.0 Road Inspection).
+     * Writes a request to the Inspection database (PostgreSQL) and a note to this case's investigation log (MySQL).
+     */
+    public function referToInspection(Request $request, string $caseId): RedirectResponse
+    {
+        $cases = DB::connection('cases');
+        $case = $this->findCase($cases, $caseId);
+        $data = $request->validateWithBag('referral', [
+            'location_area' => ['required', 'string', 'min:3', 'max:200'],
+            'request_note' => ['required', 'string', 'min:10', 'max:500'],
+        ], [
+            'location_area.required' => 'Say which stretch of road the inspectors should check.',
+            'request_note.required' => 'Say what the inspectors should look at.',
+            'request_note.min' => 'Describe the road problem in at least 10 characters.',
+        ]);
+
+        $inspections = DB::connection('inspections');
+        $open = $inspections->table('inspection_schedule')->where('case_id', $caseId)
+            ->whereIn('status', ['Requested', 'Scheduled', 'In Progress'])->value('schedule_id');
+        if ($open) {
+            return back()->with('error', "This case already has an open road inspection ({$open}).");
+        }
+
+        $scheduleId = $inspections->transaction(function ($db) use ($caseId, $data, $request) {
+            $id = NextId::for($db, 'inspection_schedule', 'schedule_id', 'SCH');
+            $db->table('inspection_schedule')->insert([
+                'schedule_id' => $id,
+                'inspection_date' => now(),
+                'location_area' => $data['location_area'],
+                'status' => 'Requested',
+                'case_id' => $caseId,
+                'inspector_id' => null,
+                'request_note' => $data['request_note'],
+                'requested_by' => $request->user()->user_id,
+            ]);
+
+            return $id;
+        });
+
+        $cases->transaction(function () use ($cases, $case, $data, $scheduleId, $request) {
+            $cases->table('INVESTIGATION_LOG')->insert([
+                'log_id' => NextId::for($cases, 'INVESTIGATION_LOG', 'log_id', 'LOG'),
+                'findings' => "Referred to road inspection ({$scheduleId}): {$data['request_note']}",
+                'log_date' => now(),
+                'case_id' => $case->case_id,
+                'officer_id' => $request->user()->user_id,
+            ]);
+            $this->touch($cases, $case->case_id);
+        });
+        Audit::log('Refer to road inspection', 'Accident Case', $caseId, "Inspection request {$scheduleId}");
+
+        return back()->with('success', "Referred to road inspectors as {$scheduleId}. Their findings will appear in the investigation log.");
     }
 
     public function removeOfficer(Request $request, string $caseId, string $assignmentId): RedirectResponse
@@ -295,11 +351,11 @@ class CaseController extends Controller
         $db = DB::connection('cases');
         $case = $this->findCase($db, $caseId);
         $data = $request->validateWithBag('evidence', [
-            'evidence_type_id' => ['required', Rule::exists('cases.CASE_EVIDENCE_TYPE_LOOKUP', 'evidence_type_id')],
-            'evidence_stage' => ['required', Rule::in(['Investigation', 'Closure'])],
+            'evidence_type_id' => ['required', Rule::exists('cases.CASE_EVIDENCE_TYPE_LOOKUP', 'evidence_type_id')
+                ->whereNotIn('type_name', self::VIDEO_TYPES)],
             'description' => ['nullable', 'string', 'max:500'],
             'file' => self::FILE_RULE,
-        ], ['file.max' => 'The file must be 20 MB or smaller.', 'file.mimes' => 'Upload a JPG, PNG, WebP, PDF or MP4 file.']);
+        ], ['file.max' => 'The file must be 20 MB or smaller.', 'file.mimes' => 'Upload a photo (JPG, PNG, WebP) or a PDF.']);
 
         $evidenceId = NextId::for($db, 'CASE_EVIDENCE', 'evidence_id', 'EVD');
         $path = $request->file('file')->storeAs("evidence/{$caseId}", $evidenceId.'.'.$request->file('file')->extension(), 'local');
@@ -311,7 +367,7 @@ class CaseController extends Controller
                     'file_path' => $path,
                     'description' => $data['description'] ?? null,
                     'upload_date' => now(),
-                    'evidence_stage' => $data['evidence_stage'],
+                    'evidence_stage' => 'Investigation',
                     'report_id' => null,
                     'case_id' => $case->case_id,
                     'officer_id' => $request->user()->user_id,
@@ -427,6 +483,7 @@ class CaseController extends Controller
 
     public function statementFile(string $caseId, string $statementId): StreamedResponse
     {
+        $this->requireOfficerOnCase(DB::connection('cases'), $caseId);
         $item = DB::connection('cases')->table('CASE_STATEMENT as st')
             ->join('INVOLVED_PERSON as p', 'p.identity_id', '=', 'st.identity_id')
             ->where('p.case_id', $caseId)->where('st.case_statement_id', $statementId)->first(['st.file_path']);
@@ -439,8 +496,20 @@ class CaseController extends Controller
     {
         $case = $db->table('ACCIDENT_CASE')->where('case_id', $caseId)->first();
         abort_if(! $case, 404, "Case {$caseId} does not exist.");
+        $this->requireOfficerOnCase($db, $caseId);
 
         return $case;
+    }
+
+    /**
+     * A case is open only to the officers assigned to it, now or before it closed.
+     * Officers taken off a case (Reassigned) lose access, and others cannot read or write to it.
+     */
+    private function requireOfficerOnCase(ConnectionInterface $db, string $caseId): void
+    {
+        $onCase = $db->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->where('officer_id', auth()->id())
+            ->whereIn('assignment_status', ['Active', 'Completed'])->exists();
+        abort_unless($onCase, 403, "Case {$caseId} is assigned to other officers. Ask its lead investigator to add you if you need it.");
     }
 
     private function touch(ConnectionInterface $db, string $caseId, ?string $status = null): void

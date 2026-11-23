@@ -1,16 +1,6 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Cases" heading="Accident cases" subheading="Cases opened from verified reports, stored in the Case database (MySQL, Exabytes).">
-    {{-- "Mine" first: an officer's own caseload is the common question; "all" is one tap away. --}}
-    <div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Whose cases">
-        @foreach (['mine' => 'Assigned to me', 'all' => 'All cases'] as $value => $label)
-            <a href="{{ route('police.cases.index', array_filter(['scope' => $value, 'status' => $status !== 'active' ? $status : null, 'q' => $search ?: null])) }}"
-               @if ($scope === $value) aria-current="page" @endif
-               @class(['btn btn-sm', 'btn-primary' => $scope === $value, 'btn-outline' => $scope !== $value])>{{ $label }}</a>
-        @endforeach
-    </div>
-
+<x-layouts.portal title="Cases" heading="My cases" subheading="Cases assigned to you, from the Case database (MySQL, Exabytes).">
     <form method="GET" action="{{ route('police.cases.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
-        <input type="hidden" name="scope" value="{{ $scope }}">
         <div class="field min-w-48">
             <label for="status">Status</label>
             <select id="status" name="status" class="input">
@@ -27,7 +17,7 @@
         </div>
         <button type="submit" class="btn btn-primary"><x-lucide-search aria-hidden="true" />Show cases</button>
         @if ($search !== '' || $status !== 'active')
-            <a href="{{ route('police.cases.index', ['scope' => $scope]) }}" class="btn btn-outline">Clear</a>
+            <a href="{{ route('police.cases.index') }}" class="btn btn-outline">Clear</a>
         @endif
     </form>
 
@@ -38,10 +28,10 @@
             <div class="p-8 text-center">
                 <p class="font-semibold">No cases match.</p>
                 <p class="mt-1 text-rs-muted">
-                    @if ($scope === 'mine' && $search === '' && $status === 'active')
+                    @if ($search === '' && $status === 'active')
                         You have no open cases. Cases are assigned to you when you verify a report, or when another officer adds you.
                     @else
-                        Try another status, or <a href="{{ route('police.cases.index', ['scope' => 'all']) }}" class="font-semibold text-rs-blue underline">show all cases</a>.
+                        Try another status or search.
                     @endif
                 </p>
             </div>

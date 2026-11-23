@@ -1,6 +1,12 @@
 # RoadSafe databases
 
-Five databases, one per module. Each member runs two files in their own database: `01_schema.sql` creates the tables, then `02_dummy_data.sql` fills them with test data.
+Five databases, one per module. Each member runs three files in their own database, in this order:
+
+1. `01_schema.sql` creates the tables.
+2. `02_dummy_data.sql` fills them with test data.
+3. `03_procedures.sql` adds the stored procedures (MySQL, SQL Server) or functions (PostgreSQL) that the IT officer's System overview page calls.
+
+**After pulling the November 2026 update, every member runs all three files again**: the tables gained new columns (IC numbers, offender details, inspection times, repair deadlines, the audit trail).
 
 | Module | Folder | DBMS | Runs on | Database name |
 |---|---|---|---|---|
@@ -16,12 +22,13 @@ Running `01_schema.sql` again drops and recreates that module's tables, so it al
 
 **MySQL on Exabytes (User Management, Accident Case)**
 1. In cPanel, open **MySQL Databases** and create the database and a user, then add the user to the database with **All Privileges**.
-2. Open **phpMyAdmin**, select the database, go to the **Import** tab, and import `01_schema.sql`, then `02_dummy_data.sql`.
+2. Open **phpMyAdmin**, select the database, go to the **Import** tab, and import `01_schema.sql`, then `02_dummy_data.sql`, then `03_procedures.sql`.
    DBeaver works too: connect, open the file, and run it with **Execute script** (Alt+X).
 
 **SQL Server (Accident Report)**
 1. In SSMS or DBeaver, run `CREATE DATABASE roadsafe_report;`
-2. Switch to `roadsafe_report`, open `01_schema.sql` and execute it, then do the same with `02_dummy_data.sql`.
+2. Switch to `roadsafe_report`, open `01_schema.sql` and execute it, then do the same with `02_dummy_data.sql` and `03_procedures.sql`.
+   `03_procedures.sql` ends with `GO`: in DBeaver use **Execute script** (Alt+X), not Execute statement.
 
 **PostgreSQL on Windows (Road Inspection)**
 ```bash
@@ -32,6 +39,9 @@ psql -U postgres -d roadsafe_inspection -f database/inspection_pgsql/01_schema.s
 ```
 ```bash
 psql -U postgres -d roadsafe_inspection -f database/inspection_pgsql/02_dummy_data.sql
+```
+```bash
+psql -U postgres -d roadsafe_inspection -f database/inspection_pgsql/03_procedures.sql
 ```
 
 **PostgreSQL on the Ubuntu VM (Traffic Enforcement)**
@@ -46,11 +56,15 @@ sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enfo
 ```bash
 sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enforcement_pgsql/02_dummy_data.sql
 ```
+```bash
+sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enforcement_pgsql/03_procedures.sql
+```
 If `createdb` says the database already exists, that is fine; go on to the next command.
 
 ## Test accounts
 
 All dummy accounts share the password `RoadSafe#2026`. They exist only in the dummy data; delete or change them before any real use.
+You can sign in with the email or with the account's IC number (shown on the IT officer's Users page).
 
 | Email | Role |
 |---|---|

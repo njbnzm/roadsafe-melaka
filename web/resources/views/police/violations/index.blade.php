@@ -13,7 +13,7 @@
             <select id="outcome" name="outcome" class="input">
                 <option value="">Any outcome</option>
                 <option value="none" @selected($outcome === 'none')>Not recorded yet</option>
-                @foreach (\App\Http\Controllers\Police\ViolationController::OUTCOME_STATUSES as $s)<option value="{{ $s }}" @selected($outcome === $s)>{{ $s }}</option>@endforeach
+                @foreach (\App\Http\Controllers\Police\ViolationController::OUTCOME_TYPES as $s)<option value="{{ $s }}" @selected($outcome === $s)>{{ $s }}</option>@endforeach
             </select>
         </div>
         <div class="field min-w-44">
@@ -26,7 +26,7 @@
         </div>
         <div class="field min-w-52 flex-1">
             <label for="q">Search</label>
-            <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Violation ID, case ID or road">
+            <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Name, IC, plate, case ID or road">
         </div>
         <button type="submit" class="btn btn-primary"><x-lucide-search aria-hidden="true" />Show violations</button>
         @if ($type || $outcome || $source || $search !== '')
@@ -43,20 +43,21 @@
             <div class="table-wrap">
                 <table class="data-table">
                     <caption class="sr-only">{{ $data['violations']->total() }} violations, newest first</caption>
-                    <thead><tr><th scope="col">Violation</th><th scope="col">Date</th><th scope="col">Found during</th><th scope="col">Outcome</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+                    <thead><tr><th scope="col">Violation</th><th scope="col">Offender</th><th scope="col">Date</th><th scope="col">Found during</th><th scope="col">Outcome</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
                     <tbody>
                     @foreach ($data['violations'] as $v)
                         <tr>
                             <td><span class="id">{{ $v->violation_id }}</span><span class="block min-w-40">{{ $v->violation_name }}</span></td>
+                            <td class="min-w-40">{{ $v->offender_name }}@if ($v->vehicle_plate)<span class="block text-xs text-rs-muted">{{ $v->vehicle_plate }}</span>@endif</td>
                             <td class="whitespace-nowrap">{{ Carbon::parse($v->violation_date)->format('j M Y') }}</td>
                             <td class="min-w-48">
                                 @if ($v->case_id)
-                                    Case {{ $v->case_id }}@if ($v->identity_id)<span class="block text-xs text-rs-muted">{{ $people[$v->identity_id] ?? $v->identity_id }}</span>@endif
+                                    Case {{ $v->case_id }}
                                 @else
                                     {{ $v->activity_name ?? $v->activity_id }}
                                 @endif
                             </td>
-                            <td>@if ($v->outcome_type)<span class="block text-sm">{{ $v->outcome_type }}</span><x-status-badge :status="$v->outcome_status" />@else<span class="text-rs-muted">Not recorded</span>@endif</td>
+                            <td>@if ($v->outcome_type){{ $v->outcome_type }}@else<span class="text-rs-muted">Not recorded</span>@endif</td>
                             <td class="text-right"><a href="{{ route('police.violations.show', $v->violation_id) }}" class="btn btn-outline btn-sm">Open<span class="sr-only"> {{ $v->violation_id }}</span></a></td>
                         </tr>
                     @endforeach

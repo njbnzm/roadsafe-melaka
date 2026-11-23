@@ -4,7 +4,8 @@
         <h1 class="text-2xl font-bold sm:text-3xl">Accident hotspots in Melaka</h1>
         <div class="lane-line mt-3" aria-hidden="true"></div>
         <p class="mt-4 max-w-3xl text-rs-muted">Stretches of road where verified accidents keep happening, ranked by how likely another one is
-            in the next 30 days. Take extra care here, especially at night and in the rain.</p>
+            soon. Take extra care here, especially at night and in the rain.</p>
+        <x-risk-window :action="route('hotspots')" :window="$window" class="mt-4" />
 
         @if ($zonesError)
             <div class="card mt-6"><x-db-error :message="$zonesError" /></div>

@@ -8,16 +8,17 @@
         <form method="POST" action="{{ route('login') }}" class="card mt-6 grid gap-5 p-5 sm:p-6" data-submitting="Signing in..." novalidate>
             @csrf
             <div class="field">
-                <label for="email">Email</label>
-                <input id="email" name="email" type="email" autocomplete="email" required class="input"
-                       value="{{ old('email') }}" @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
-                @error('email') <p id="email-error" class="field-error">{{ $message }}</p> @enderror
+                <label for="login">Email or IC number</label>
+                <input id="login" name="login" type="text" autocomplete="username" required maxlength="150" class="input"
+                       placeholder="yourname@gmail.com or 900101-04-5123" value="{{ old('login') }}"
+                       aria-describedby="login-help @error('login') login-error @enderror" @error('login') aria-invalid="true" @enderror>
+                <p id="login-help" class="field-help">An IC number works with or without dashes.</p>
+                @error('login') <p id="login-error" class="field-error">{{ $message }}</p> @enderror
             </div>
             <div class="field">
                 <label for="password">Password</label>
-                <input id="password" name="password" type="password" autocomplete="current-password" required class="input"
-                       @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
-                @error('password') <p id="password-error" class="field-error">{{ $message }}</p> @enderror
+                <x-password-input id="password" required :invalid="$errors->has('password')" />
+                @error('password') <p class="field-error">{{ $message }}</p> @enderror
             </div>
             <label for="remember" class="flex min-h-11 items-center gap-2.5 text-sm">
                 <input id="remember" name="remember" type="checkbox" value="1" class="size-5 accent-rs-navy" @checked(old('remember'))>

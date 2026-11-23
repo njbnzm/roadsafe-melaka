@@ -50,7 +50,7 @@ class EnforcementTest extends TestCase
 
         // Violations cannot be recorded until the activity has started.
         $this->actingAs($police)->post(route('police.patrols.violations', $id), [
-            'violation_type_id' => 'VLT0001', 'violation_date' => now()->format('Y-m-d\TH:i'),
+            'violation_type_id' => 'VLT0001', 'violation_date' => now()->format('Y-m-d\TH:i'), 'offender_name' => 'Ali bin Abu',
         ])->assertSessionHas('error');
 
         // Completed is not allowed straight from Planned.
@@ -60,25 +60,29 @@ class EnforcementTest extends TestCase
         $db->table('enforcement_activity')->where('activity_id', $id)->update(['start_time' => now()->subHour()]);
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Ongoing'])->assertSessionHas('success');
 
-        $this->actingAs($police)->post(route('police.patrols.violations', $id), [
-            'violation_type_id' => 'VLT0001', 'violation_date' => now()->subMinutes(10)->format('Y-m-d\TH:i'),
-            'description' => '92 km/h in a 60 zone',
+        // The person stopped must be named; the IC must be a real MyKad format.
+        $stop = ['violation_type_id' => 'VLT0001', 'violation_date' => now()->subMinutes(10)->format('Y-m-d\TH:i'), 'description' => '92 km/h in a 60 zone'];
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop)->assertSessionHasErrors('offender_name', null, 'violation');
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['offender_name' => 'Ali bin Abu', 'offender_ic' => '12345'])
+            ->assertSessionHasErrors('offender_ic', null, 'violation');
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + [
+            'offender_name' => 'Ali bin Abu', 'offender_ic' => '900101045123', 'vehicle_plate' => 'mcd 4821',
         ])->assertSessionHasNoErrors();
-        $violationId = $db->table('traffic_violation')->where('activity_id', $id)->value('violation_id');
-        $this->assertNotNull($violationId);
+        $violation = $db->table('traffic_violation')->where('activity_id', $id)->first();
+        $this->assertSame(['Ali bin Abu', '900101-04-5123', 'MCD 4821'], [$violation->offender_name, $violation->offender_ic, $violation->vehicle_plate]);
+        $violationId = $violation->violation_id;
 
         $this->actingAs($police)->post(route('police.violations.evidence', $violationId), [
             'evidence_type' => 'Speed camera reading', 'file' => UploadedFile::fake()->image('reading.jpg'),
         ])->assertSessionHasNoErrors();
+        // The outcome is what was done; payment is not tracked here.
         $this->actingAs($police)->post(route('police.violations.outcomes', $violationId), [
-            'outcome_type' => 'Summons issued', 'outcome_status' => 'Unpaid',
+            'outcome_type' => 'Referred to court', 'description' => 'Ayer Keroh Magistrate\'s Court',
         ])->assertSessionHasNoErrors();
-        $outcomeId = $db->table('enforcement_outcome')->where('violation_id', $violationId)->value('outcome_id');
-        $this->actingAs($police)->patch(route('police.violations.outcomes.update', [$violationId, $outcomeId]), ['outcome_status' => 'Paid'])
-            ->assertSessionHas('success');
-        $this->assertSame('Paid', $db->table('enforcement_outcome')->where('outcome_id', $outcomeId)->value('outcome_status'));
+        $this->assertSame('Referred to court', $db->table('enforcement_outcome')->where('violation_id', $violationId)->value('outcome_type'));
 
-        $this->actingAs($police)->get(route('police.violations.show', $violationId))->assertOk()->assertSee('Speed camera reading');
+        $this->actingAs($police)->get(route('police.violations.show', $violationId))->assertOk()
+            ->assertSee('Speed camera reading')->assertSee('Ali bin Abu')->assertSee('900101-04-5123')->assertDontSee('Update status');
         $this->actingAs($police)->get(route('police.patrols.show', $id))->assertOk()->assertSee($violationId);
 
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Completed'])->assertSessionHas('success');
@@ -104,7 +108,11 @@ class EnforcementTest extends TestCase
     public function test_violation_from_a_case_links_the_offender(): void
     {
         $police = $this->police();
-        $case = DB::connection('cases')->table('INVOLVED_PERSON')->select('case_id', 'identity_id')->first();
+        // A case aiman is working on, with a person and their vehicle.
+        $case = DB::connection('cases')->table('INVOLVED_PERSON as p')
+            ->join('CASE_ASSIGNMENT as a', 'a.case_id', '=', 'p.case_id')
+            ->where('a.officer_id', 'USR0002')->where('a.assignment_status', 'Active')
+            ->select('p.case_id', 'p.identity_id', 'p.full_name', 'p.vehicle_plate_number_id')->first();
         $other = DB::connection('cases')->table('INVOLVED_PERSON')->where('case_id', '<>', $case->case_id)->value('identity_id');
 
         // A person from another case is refused.
@@ -119,6 +127,9 @@ class EnforcementTest extends TestCase
         $row = DB::connection('enforcement')->table('traffic_violation')->where('case_id', $case->case_id)
             ->where('identity_id', $case->identity_id)->orderByDesc('violation_id')->first();
         $this->assertNotNull($row);
+        // Name and plate are copied from the person in the case.
+        $this->assertSame($case->full_name, $row->offender_name);
+        $this->assertSame($case->vehicle_plate_number_id, $row->vehicle_plate);
         $this->actingAs($police)->get(route('police.cases.show', $case->case_id))->assertOk()->assertSee($row->violation_id);
     }
 
@@ -127,7 +138,7 @@ class EnforcementTest extends TestCase
         $police = $this->police();
         $this->actingAs($police)->get(route('police.patrols.index', ['view' => 'all', 'type' => 'Roadblock']))->assertOk()->assertSee('Roadblock');
         $this->actingAs($police)->get(route('police.violations.index', ['source' => 'case']))->assertOk()->assertSee('Case CAS');
-        $this->actingAs($police)->get(route('police.violations.index', ['outcome' => 'Unpaid', 'q' => 'zzzz']))->assertOk()->assertSee('No violations match');
+        $this->actingAs($police)->get(route('police.violations.index', ['outcome' => 'Referred to court', 'q' => 'zzzz']))->assertOk()->assertSee('No violations match');
         $this->actingAs($police)->get(route('police.violations.show', 'VIO9999'))->assertNotFound();
     }
 }

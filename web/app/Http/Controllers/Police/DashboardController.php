@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Police;
 use App\Http\Controllers\Controller;
 use App\Support\Databases;
 use App\Support\People;
+use App\Support\RiskWindow;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -15,8 +17,11 @@ class DashboardController extends Controller
 {
     public const CASE_CLOSED = 'CST0004';
 
-    public function __invoke(): View
+    public function __invoke(Request $request): View
     {
+        $officer = $request->user()->user_id;
+        $window = RiskWindow::fromRequest($request);
+
         [$reports, $reportsError] = Databases::attempt('reports', fn ($db) => [
             'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
             'today' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', today())->count(),
@@ -28,13 +33,20 @@ class DashboardController extends Controller
                 ->get(['r.report_id', 'r.report_type', 'r.date_submitted', 'r.reporter_name', 'l.location_description']),
         ]);
 
-        [$cases, $casesError] = Databases::attempt('cases', fn ($db) => [
-            'open' => $db->table('ACCIDENT_CASE')->where('case_status_id', '<>', self::CASE_CLOSED)->count(),
-            'awaitingEvidence' => $db->table('ACCIDENT_CASE')->where('case_status_id', 'CST0003')->count(),
-        ]);
+        // Only the officer's own cases: other officers' cases are not open to them.
+        [$cases, $casesError] = Databases::attempt('cases', function ($db) use ($officer) {
+            $mine = fn () => $db->table('ACCIDENT_CASE')->whereIn('case_id', $db->table('CASE_ASSIGNMENT')
+                ->where('officer_id', $officer)->where('assignment_status', 'Active')->select('case_id'));
+
+            return [
+                'open' => $mine()->where('case_status_id', '<>', self::CASE_CLOSED)->count(),
+                'awaitingEvidence' => $mine()->where('case_status_id', 'CST0003')->count(),
+            ];
+        });
 
         [$hotspots, $hotspotsError] = Databases::attempt('cases', fn ($db) => $db->table('HOTSPOT_PREDICTION')
-            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->max('generated_at'))
+            ->where('window_days', $window)
+            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->where('window_days', $window)->max('generated_at'))
             ->orderByDesc('risk_score')
             ->limit(5)
             ->get(), collect());
@@ -49,7 +61,7 @@ class DashboardController extends Controller
         $planners = People::names($patrols->pluck('assigned_by_traffic_police_id'));
 
         return view('police.dashboard', compact(
-            'reports', 'reportsError', 'cases', 'casesError', 'hotspots', 'hotspotsError', 'patrols', 'patrolsError', 'planners',
+            'reports', 'reportsError', 'cases', 'casesError', 'hotspots', 'hotspotsError', 'patrols', 'patrolsError', 'planners', 'window',
         ));
     }
 }

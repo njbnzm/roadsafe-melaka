@@ -6,37 +6,55 @@
     <p class="-mt-3 mb-5"><a href="{{ route('police.reports.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
         <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to reports</a></p>
 
+    {{-- The report itself goes first and in the centre: it is what the officer is deciding on. --}}
+    <section class="card mx-auto mb-6 max-w-4xl" aria-labelledby="details-heading">
+        <div class="card-head">
+            <h2 id="details-heading">What the reporter said</h2>
+            <x-status-badge :status="$report->status" />
+        </div>
+        <div class="p-5">
+            <p class="whitespace-pre-line text-lg [overflow-wrap:anywhere]">{{ $report->statement }}</p>
+            <dl class="mt-5 grid gap-4 border-t border-rs-line pt-4 text-sm sm:grid-cols-3">
+                <div><dt class="text-rs-muted">Reporter</dt><dd class="font-semibold">{{ $report->reporter_name }}</dd>
+                    @if ($reporterAccount)<dd class="tabular-nums text-rs-muted">IC {{ $reporterAccount->ic_number }}</dd>@endif</div>
+                <div><dt class="text-rs-muted">Contact</dt><dd><a href="tel:{{ preg_replace('/[^0-9+]/', '', $report->reporter_contact) }}" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">{{ $report->reporter_contact }}</a></dd></div>
+                <div><dt class="text-rs-muted">Location</dt><dd>{{ $report->location_description }}</dd></div>
+            </dl>
+        </div>
+    </section>
+
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <div class="grid content-start gap-6">
-            <section class="card" aria-labelledby="details-heading">
-                <div class="card-head">
-                    <h2 id="details-heading">What the reporter said</h2>
-                    <x-status-badge :status="$report->status" />
-                </div>
-                <div class="p-4">
-                    <p class="whitespace-pre-line [overflow-wrap:anywhere]">{{ $report->statement }}</p>
-                    <dl class="mt-5 grid gap-4 border-t border-rs-line pt-4 text-sm sm:grid-cols-2">
-                        <div><dt class="text-rs-muted">Reporter</dt><dd class="font-semibold">{{ $report->reporter_name }}</dd></div>
-                        <div><dt class="text-rs-muted">Contact</dt><dd><a href="tel:{{ preg_replace('/[^0-9+]/', '', $report->reporter_contact) }}" class="font-semibold text-rs-blue underline">{{ $report->reporter_contact }}</a></dd></div>
-                        <div><dt class="text-rs-muted">Sent from account</dt><dd>{{ $report->user_id }}@if ($reporterAccount) · {{ $reporterAccount }}@endif</dd></div>
-                        <div><dt class="text-rs-muted">Location</dt><dd>{{ $report->location_description }}</dd></div>
-                    </dl>
-                </div>
+            <section class="card overflow-hidden" aria-labelledby="map-heading">
+                <div class="card-head"><h2 id="map-heading">Pinned location</h2>
+                    <span class="source-tag tabular-nums">{{ number_format((float) $report->latitude, 5) }}, {{ number_format((float) $report->longitude, 5) }}</span></div>
+                <div data-point-map data-lat="{{ $report->latitude }}" data-lng="{{ $report->longitude }}" class="h-72"
+                     role="region" aria-label="Map pin at {{ $report->location_description }}"></div>
             </section>
 
             <section class="card" aria-labelledby="photos-heading">
-                <div class="card-head"><h2 id="photos-heading">Photos and files</h2><span class="source-tag">Case database, MySQL</span></div>
+                <div class="card-head"><h2 id="photos-heading">Photos and videos from the reporter</h2><span class="source-tag">Case database, MySQL</span></div>
                 @if ($evidenceError)
                     <x-db-error :message="$evidenceError" />
                 @elseif ($evidence->isEmpty())
-                    <p class="p-4 text-sm text-rs-muted">The reporter did not attach a photo.</p>
+                    <p class="p-4 text-sm text-rs-muted">The reporter did not attach a photo or video.</p>
                 @else
                     <ul class="grid gap-3 p-4 sm:grid-cols-2">
                         @foreach ($evidence as $item)
-                            <li class="rounded-md border border-rs-line p-3 text-sm">
-                                <a href="{{ route('police.evidence', $item->evidence_id) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">
-                                    {{ $item->evidence_id }}: {{ $item->description ?: basename($item->file_path) }}<span class="sr-only"> (opens in a new tab)</span></a>
-                                <p class="text-rs-muted">{{ $item->evidence_stage }} stage · {{ Carbon::parse($item->upload_date)->format('j M Y') }}</p>
+                            @php($isVideo = str_contains($item->file_path, '/video-') || preg_match('/\.(mp4|mov|webm)$/i', $item->file_path))
+                            <li class="overflow-hidden rounded-md border border-rs-line text-sm">
+                                @if ($isVideo)
+                                    <video controls preload="metadata" class="aspect-video w-full bg-rs-ink" src="{{ route('police.evidence', $item->evidence_id) }}">
+                                        <a href="{{ route('police.evidence', $item->evidence_id) }}">Download the video</a>
+                                    </video>
+                                @else
+                                    <a href="{{ route('police.evidence', $item->evidence_id) }}" target="_blank" rel="noopener">
+                                        <img src="{{ route('police.evidence', $item->evidence_id) }}" alt="{{ $item->description ?: 'Photo from the reporter' }}"
+                                             width="400" height="300" loading="lazy" class="aspect-[4/3] w-full bg-rs-canvas object-cover">
+                                        <span class="sr-only">(opens full size in a new tab)</span>
+                                    </a>
+                                @endif
+                                <p class="px-3 py-2 text-rs-muted">{{ $item->description }} · {{ Carbon::parse($item->upload_date)->format('j M Y, g:i a') }}</p>
                             </li>
                         @endforeach
                     </ul>
@@ -45,13 +63,6 @@
         </div>
 
         <div class="grid content-start gap-6">
-            <section class="card overflow-hidden" aria-labelledby="map-heading">
-                <div class="card-head"><h2 id="map-heading">Pinned location</h2></div>
-                <div data-point-map data-lat="{{ $report->latitude }}" data-lng="{{ $report->longitude }}" class="h-64"
-                     role="region" aria-label="Map pin at {{ $report->latitude }}, {{ $report->longitude }}"></div>
-                <p class="px-4 py-3 text-sm tabular-nums text-rs-muted">{{ number_format((float) $report->latitude, 6) }}, {{ number_format((float) $report->longitude, 6) }}</p>
-            </section>
-
             @if ($report->status === 'Pending')
                 <section class="card p-4" aria-labelledby="decision-heading">
                     <h2 id="decision-heading" class="font-semibold">Your decision</h2>

@@ -4,7 +4,9 @@ namespace App\Http\Controllers\It;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Identity;
 use App\Support\NextId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,7 @@ class UserController extends Controller
                 ->join('ROLE as r', 'r.role_id', '=', 'u.role_id')
                 ->leftJoin('STAFF as s', 's.user_id', '=', 'u.user_id')
                 ->leftJoin('ORGANIZATION as o', 'o.organization_id', '=', 's.organization_id')
-                ->select(['u.user_id', 'u.full_name', 'u.email', 'u.phone_number', 'u.account_status', 'u.created_at',
+                ->select(['u.user_id', 'u.full_name', 'u.email', 'u.phone_number', 'u.account_status', 'u.created_at', 'u.ic_number',
                     'r.role_name', 's.job_title', 'o.organization_name'])
                 ->orderBy('u.user_id');
 
@@ -46,7 +48,7 @@ class UserController extends Controller
             if ($search !== '') {
                 $query->where(fn ($q) => $q->where('u.full_name', 'like', "%{$search}%")
                     ->orWhere('u.email', 'like', "%{$search}%")
-                    ->orWhere('u.user_id', 'like', "%{$search}%"));
+                    ->orWhere('u.ic_number', 'like', "%{$search}%"));
             }
 
             return $query->paginate(20)->withQueryString();
@@ -62,9 +64,11 @@ class UserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $request->merge(['ic_number' => Identity::normaliseIc($request->input('ic_number'))]);
         $data = $request->validate($this->rules() + [
+            'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), 'unique:users.USERS,ic_number'],
             'email' => ['required', 'email', 'max:150', 'unique:users.USERS,email'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()],
         ], $this->messages());
 
         $db = DB::connection('users');
@@ -73,17 +77,21 @@ class UserController extends Controller
             User::create([
                 'user_id' => $id,
                 'full_name' => $data['full_name'],
+                'ic_number' => $data['ic_number'],
                 'email' => strtolower($data['email']),
                 'password' => $data['password'],
                 'phone_number' => $data['phone_number'] ?? null,
                 'account_status' => 'Active',
                 'created_at' => now(),
                 'role_id' => $data['role_id'],
+                // The IT officer sets the account up in person, so the email does not need a confirmation link.
+                'email_verified_at' => now(),
             ]);
             $this->saveStaff($db, $id, $data);
 
             return $id;
         });
+        Audit::log('Create account', 'User Management', $userId, 'Role '.User::ROLE_LABELS[$data['role_id']]);
 
         return redirect()->route('it.users.show', $userId)
             ->with('success', "{$userId} created. Give {$data['full_name']} the password you set, and ask them to keep it private.");
@@ -105,7 +113,9 @@ class UserController extends Controller
     public function update(Request $request, string $userId): RedirectResponse
     {
         $user = User::findOrFail($userId);
+        $request->merge(['ic_number' => Identity::normaliseIc($request->input('ic_number'))]);
         $data = $request->validate($this->rules() + [
+            'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), Rule::unique('users.USERS', 'ic_number')->ignore($userId, 'user_id')],
             'email' => ['required', 'email', 'max:150', Rule::unique('users.USERS', 'email')->ignore($userId, 'user_id')],
         ], $this->messages());
 
@@ -114,22 +124,30 @@ class UserController extends Controller
         }
 
         DB::connection('users')->transaction(function ($db) use ($user, $data) {
+            $roleBefore = $user->role_id;
             $user->update([
                 'full_name' => $data['full_name'],
+                'ic_number' => $data['ic_number'],
                 'email' => strtolower($data['email']),
                 'phone_number' => $data['phone_number'] ?? null,
                 'role_id' => $data['role_id'],
             ]);
             $this->saveStaff($db, $user->user_id, $data);
+            Audit::log('Edit account', 'User Management', $user->user_id, $roleBefore !== $data['role_id']
+                ? 'Role changed from '.User::ROLE_LABELS[$roleBefore].' to '.User::ROLE_LABELS[$data['role_id']]
+                : 'Details updated');
         });
 
-        return back()->with('success', "{$userId} saved.");
+        return back()->with('success', "{$user->full_name}'s account saved.");
     }
 
     public function updateStatus(Request $request, string $userId): RedirectResponse
     {
         $user = User::findOrFail($userId);
-        $data = $request->validate(['account_status' => ['required', Rule::in(['Active', 'Suspended'])]]);
+        $data = $request->validateWithBag('suspend', [
+            'account_status' => ['required', Rule::in(['Active', 'Suspended'])],
+            'reason' => ['required_if:account_status,Suspended', 'nullable', 'string', 'max:300'],
+        ], ['reason.required_if' => 'Give the reason for the suspension. It is kept in the audit trail.']);
 
         if ($data['account_status'] === 'Suspended' && ($problem = $this->wouldLoseAccess($request, $user))) {
             return back()->with('error', $problem);
@@ -137,6 +155,8 @@ class UserController extends Controller
 
         // Clearing the remember-me token ends "keep me signed in" on every device.
         $user->forceFill(['account_status' => $data['account_status'], 'remember_token' => null])->save();
+        Audit::log($data['account_status'] === 'Suspended' ? 'Suspend account' : 'Restore account', 'User Management',
+            $user->user_id, $data['reason'] ?? 'Account restored');
 
         return back()->with('success', $data['account_status'] === 'Suspended'
             ? "{$user->full_name} is suspended and is signed out on their next click."
@@ -146,9 +166,10 @@ class UserController extends Controller
     public function resetPassword(Request $request, string $userId): RedirectResponse
     {
         $user = User::findOrFail($userId);
-        $request->validateWithBag('password', ['password' => ['required', 'confirmed', Password::min(8)]]);
+        $request->validateWithBag('password', ['password' => ['required', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()]]);
 
         $user->forceFill(['password' => Hash::make($request->input('password')), 'remember_token' => null])->save();
+        Audit::log('Reset password', 'User Management', $user->user_id, 'New password set by the IT officer');
 
         return back()->with('success', "Password for {$user->full_name} changed. Give it to them in person or by phone, not by email.");
     }
@@ -171,6 +192,8 @@ class UserController extends Controller
     {
         return [
             'email.unique' => 'Another account already uses this email.',
+            'ic_number.unique' => 'Another account already uses this IC number.',
+            'ic_number.size' => 'Enter the IC number as 12 digits, for example 900101-04-5123.',
             'phone_number.regex' => 'Enter a Malaysian phone number, for example 012-345 6789.',
             'job_title.required' => 'Staff accounts need a job title.',
             'organization_id.required' => 'Choose the agency this person works for.',
@@ -233,7 +256,7 @@ class UserController extends Controller
             ],
             'inspector' => [
                 'Inspections (PostgreSQL)' => Databases::attempt('inspections', fn ($db) => $db->table('inspection_schedule')->where('inspector_id', $id)->count()),
-                'Repair orders raised (PostgreSQL)' => Databases::attempt('inspections', fn ($db) => $db->table('corrective_action')->where('user_id', $id)->count()),
+                'Maintenance requests raised (PostgreSQL)' => Databases::attempt('inspections', fn ($db) => $db->table('corrective_action')->where('user_id', $id)->count()),
             ],
             default => [],
         };

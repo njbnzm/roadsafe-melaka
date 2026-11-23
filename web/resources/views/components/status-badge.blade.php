@@ -2,7 +2,7 @@
 
 @php
     $class = match ($status) {
-        'Pending', 'Scheduled', 'Planned', 'Pending Evidence' => 'badge-pending',
+        'Pending', 'Requested', 'Scheduled', 'Planned', 'Pending Evidence' => 'badge-pending',
         'Verified', 'Completed', 'Active', 'Paid' => 'badge-verified',
         'Under Investigation', 'Open', 'In Progress', 'Ongoing' => 'badge-progress',
         'Rejected', 'Cancelled', 'Suspended', 'Unpaid' => 'badge-rejected',

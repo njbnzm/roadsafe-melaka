@@ -6,6 +6,7 @@
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS AUDIT_LOG;
 DROP TABLE IF EXISTS STAFF;
 DROP TABLE IF EXISTS USERS;
 DROP TABLE IF EXISTS ORGANIZATION;
@@ -35,9 +36,14 @@ CREATE TABLE USERS (
     created_at DATETIME NOT NULL,
     role_id VARCHAR(20) NOT NULL,
     remember_token VARCHAR(100),             -- used by Laravel's "remember me"
+    ic_number VARCHAR(14) NOT NULL UNIQUE,   -- MyKad number with dashes, e.g. 900101-04-5123; people sign in with it
+    email_verified_at DATETIME,              -- NULL until the person clicks the link in the verification email
 
     CONSTRAINT chk_users_status
         CHECK (account_status IN ('Active', 'Pending', 'Suspended')),
+
+    CONSTRAINT chk_users_ic
+        CHECK (ic_number REGEXP '^[0-9]{6}-[0-9]{2}-[0-9]{4}$'),
 
     CONSTRAINT fk_users_role
         FOREIGN KEY (role_id)
@@ -63,5 +69,23 @@ CREATE TABLE STAFF (
         REFERENCES ORGANIZATION(organization_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
+-- System audit trail: who did what, from which address. Written by the website, read by the IT officer.
+CREATE TABLE AUDIT_LOG (
+    audit_id VARCHAR(20) PRIMARY KEY,
+    user_id VARCHAR(20),                     -- NULL for a failed sign-in with an unknown account
+    action VARCHAR(60) NOT NULL,
+    module VARCHAR(40) NOT NULL,
+    record_id VARCHAR(60),
+    details VARCHAR(500),
+    ip_address VARCHAR(45),
+    created_at DATETIME NOT NULL,
+
+    CONSTRAINT fk_audit_user
+        FOREIGN KEY (user_id)
+        REFERENCES USERS(user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 CREATE INDEX idx_users_role ON USERS (role_id);
+CREATE INDEX idx_audit_created ON AUDIT_LOG (created_at);
+CREATE INDEX idx_audit_user ON AUDIT_LOG (user_id);
 CREATE INDEX idx_staff_organization ON STAFF (organization_id);

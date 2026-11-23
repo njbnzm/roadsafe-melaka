@@ -5,6 +5,8 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\HotspotController;
 use App\Http\Controllers\Inspector\DashboardController as InspectorDashboard;
 use App\Http\Controllers\Inspector\InspectionController as Inspections;
+use App\Http\Controllers\It\BackupController;
+use App\Http\Controllers\It\SystemController;
 use App\Http\Controllers\It\UserController;
 use App\Http\Controllers\Police\CaseController as PoliceCases;
 use App\Http\Controllers\Police\DashboardController as PoliceDashboard;
@@ -26,8 +28,16 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-// General public: report accidents and follow them (DFD 2.0)
-Route::middleware(['auth', 'role:public'])->group(function () {
+// Email verification: the link in the email proves the address is real and belongs to the person signing up.
+Route::middleware('auth')->group(function () {
+    Route::get('/email/verify', [AuthController::class, 'verifyNotice'])->name('verification.notice');
+    Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->middleware('signed')->name('verification.verify');
+    Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:3,1')->name('verification.send');
+});
+
+// General public: report accidents and follow them (DFD 2.0). Reporting needs a confirmed email.
+Route::middleware(['auth', 'verified', 'role:public'])->group(function () {
     Route::get('/reports/new', [ReportController::class, 'create'])->name('reports.create');
     Route::post('/reports', [ReportController::class, 'store'])->name('reports.store');
     Route::get('/my-reports', [ReportController::class, 'mine'])->name('reports.mine');
@@ -50,6 +60,7 @@ Route::middleware(['auth', 'role:police'])->prefix('police')->name('police.')->g
         Route::post('/status', [PoliceCases::class, 'updateStatus'])->name('status');
         Route::post('/logs', [PoliceCases::class, 'addLog'])->name('logs');
         Route::post('/officers', [PoliceCases::class, 'addOfficer'])->name('officers');
+        Route::post('/referral', [PoliceCases::class, 'referToInspection'])->name('referral');
         Route::delete('/officers/{assignment}', [PoliceCases::class, 'removeOfficer'])->name('officers.remove');
         Route::post('/evidence', [PoliceCases::class, 'addEvidence'])->name('evidence');
         Route::post('/vehicles', [PoliceCases::class, 'addVehicle'])->name('vehicles');
@@ -78,7 +89,6 @@ Route::middleware(['auth', 'role:police'])->prefix('police')->name('police.')->g
         Route::post('/evidence', [PoliceViolations::class, 'addEvidence'])->name('evidence');
         Route::get('/evidence/{evidence}', [PoliceViolations::class, 'evidenceFile'])->name('evidence.file');
         Route::post('/outcomes', [PoliceViolations::class, 'addOutcome'])->name('outcomes');
-        Route::patch('/outcomes/{outcome}', [PoliceViolations::class, 'updateOutcome'])->name('outcomes.update');
     });
 });
 
@@ -90,6 +100,7 @@ Route::middleware(['auth', 'role:inspector'])->prefix('inspector')->name('inspec
     Route::get('/inspections/new', [Inspections::class, 'create'])->name('inspections.create');
     Route::post('/inspections', [Inspections::class, 'store'])->name('inspections.store');
     Route::get('/inspections/{inspection}', [Inspections::class, 'show'])->name('inspections.show');
+    Route::post('/inspections/{inspection}/accept', [Inspections::class, 'accept'])->name('inspections.accept');
     Route::post('/inspections/{inspection}/status', [Inspections::class, 'updateStatus'])->name('inspections.status');
     Route::post('/inspections/{inspection}/hazards', [Inspections::class, 'addHazard'])->name('inspections.hazards');
     Route::get('/hazards/{hazard}/photo', [Inspections::class, 'hazardPhoto'])->name('hazards.photo');
@@ -100,6 +111,13 @@ Route::middleware(['auth', 'role:inspector'])->prefix('inspector')->name('inspec
 
 // IT officer (DFD 1.0)
 Route::middleware(['auth', 'role:it'])->prefix('it')->name('it.')->group(function () {
+    Route::get('/', [SystemController::class, 'overview'])->name('overview');
+    Route::get('/audit', [SystemController::class, 'audit'])->name('audit');
+    Route::get('/backups', [BackupController::class, 'index'])->name('backups');
+    Route::post('/backups', [BackupController::class, 'store'])->name('backups.store');
+    Route::get('/backups/{file}', [BackupController::class, 'download'])->name('backups.download');
+    Route::post('/backups/{file}/restore', [BackupController::class, 'restore'])->name('backups.restore');
+    Route::delete('/backups/{file}', [BackupController::class, 'destroy'])->name('backups.destroy');
     Route::get('/users', [UserController::class, 'index'])->name('users');
     Route::get('/users/new', [UserController::class, 'create'])->name('users.create');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');

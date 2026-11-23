@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /**
  * A row in USERS on the User Management database (MySQL, Exabytes).
+ * Public accounts confirm their email before they can report; staff accounts are confirmed by the IT officer.
  */
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     public const ROLE_PUBLIC = 'ROL0001';
     public const ROLE_POLICE = 'ROL0002';
@@ -38,6 +40,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'user_id', 'full_name', 'email', 'password', 'phone_number', 'account_status', 'created_at', 'role_id',
+        'ic_number', 'email_verified_at',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -46,6 +49,7 @@ class User extends Authenticatable
     {
         return [
             'created_at' => 'datetime',
+            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -73,7 +77,7 @@ class User extends Authenticatable
         return match ($this->roleKey()) {
             'police' => 'police.dashboard',
             'inspector' => 'inspector.dashboard',
-            'it' => 'it.users',
+            'it' => 'it.overview',
             default => 'reports.mine',
         };
     }

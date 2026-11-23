@@ -48,11 +48,11 @@ extension=sqlite3
 extension=zip
 ```
 
-Set the time zone and allow accident photos up to 10 MB:
+Set the time zone and allow accident photos and videos (up to three files of 50 MB each per report):
 ```ini
 date.timezone = Asia/Kuala_Lumpur
-upload_max_filesize = 10M
-post_max_size = 12M
+upload_max_filesize = 52M
+post_max_size = 160M
 ```
 
 ### 3. Add the SQL Server driver
@@ -168,3 +168,13 @@ Open http://127.0.0.1:8000 and sign in with a test account from `database/README
 If one member's database is offline, the pages that need it show which database is not reachable, and every other page keeps working.
 
 To work on the website without the team's databases, see `docs/LOCAL-TESTING.md`.
+
+
+## Email verification
+
+New public accounts must confirm their email address before they can send a report.
+By default (`MAIL_MAILER=log` in `web/.env`) no email is sent: the confirmation link is written to
+`web/storage/logs/laravel.log`, and the "Check your email" page says so. Open the log, copy the link and paste it into the browser.
+
+To send real emails through Gmail, create an App Password (Google Account > Security > 2-Step Verification > App passwords)
+and set the `MAIL_*` lines in `web/.env` as described in the comments in `web/.env.example`. Never commit `.env`.

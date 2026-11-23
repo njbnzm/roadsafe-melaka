@@ -23,24 +23,28 @@ class ReportPhotoTest extends TestCase
         $user = User::where('email', 'deepa.m@example.com')->firstOrFail();
 
         $response = $this->actingAs($user)->post(route('reports.store'), [
-            'reporter_name' => $user->full_name,
-            'reporter_contact' => $user->phone_number,
             'report_type' => 'Motorcycle skid',
             'road' => 'Jalan Tengkera, near the mosque',
             'district' => 'Melaka Tengah',
             'latitude' => 2.2051,
             'longitude' => 102.2331,
             'statement' => 'Motorcycle skidded on loose gravel at the bend, rider has minor injuries.',
-            'photo' => UploadedFile::fake()->image('scene.jpg', 800, 600),
+            'media' => [
+                UploadedFile::fake()->image('scene.jpg', 800, 600),
+                UploadedFile::fake()->create('dashcam.mp4', 2048, 'video/mp4'),
+            ],
         ]);
 
         $response->assertRedirect(route('reports.mine'));
-        $reportId = DB::connection('reports')->table('ACCIDENT_REPORT')->where('user_id', $user->user_id)->max('report_id');
+        $report = DB::connection('reports')->table('ACCIDENT_REPORT')->where('user_id', $user->user_id)->orderByDesc('report_id')->first();
+        // The reporter's name and phone come from the signed-in account, not the form.
+        $this->assertSame($user->full_name, $report->reporter_name);
 
-        $evidence = DB::connection('cases')->table('CASE_EVIDENCE')->where('report_id', $reportId)->first();
-        $this->assertNotNull($evidence, 'Photo record missing from CASE_EVIDENCE');
-        $this->assertSame('Report', $evidence->evidence_stage);
-        Storage::disk('local')->assertExists($evidence->file_path);
+        $evidence = DB::connection('cases')->table('CASE_EVIDENCE')->where('report_id', $report->report_id)->orderBy('evidence_id')->get();
+        $this->assertCount(2, $evidence, 'Photo and video records missing from CASE_EVIDENCE');
+        $this->assertSame(['EVT0001', 'EVT0007'], $evidence->pluck('evidence_type_id')->sort()->values()->all());
+        $this->assertSame('Report', $evidence[0]->evidence_stage);
+        $evidence->each(fn ($e) => Storage::disk('local')->assertExists($e->file_path));
     }
 
     public function test_point_outside_melaka_is_rejected(): void
@@ -48,9 +52,19 @@ class ReportPhotoTest extends TestCase
         $user = User::where('email', 'deepa.m@example.com')->firstOrFail();
 
         $this->actingAs($user)->post(route('reports.store'), [
-            'reporter_name' => 'Test', 'reporter_contact' => '012-345 6789', 'report_type' => 'Motorcycle skid',
+            'report_type' => 'Motorcycle skid',
             'road' => 'Jalan Ampang', 'district' => 'Melaka Tengah', 'latitude' => 3.159, 'longitude' => 101.71,
             'statement' => 'This point is in Kuala Lumpur, not Melaka, so it must be refused.',
         ])->assertSessionHasErrors(['latitude', 'longitude']);
+    }
+
+    public function test_others_needs_a_longer_description(): void
+    {
+        $user = User::where('email', 'deepa.m@example.com')->firstOrFail();
+
+        $this->actingAs($user)->post(route('reports.store'), [
+            'report_type' => 'Others', 'road' => 'Jalan Tengkera', 'district' => 'Melaka Tengah',
+            'latitude' => 2.2051, 'longitude' => 102.2331, 'statement' => 'A lorry lost its load.',
+        ])->assertSessionHasErrors('statement');
     }
 }

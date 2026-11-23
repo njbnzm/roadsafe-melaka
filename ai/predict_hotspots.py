@@ -5,9 +5,9 @@
 3. For each zone, builds features from its history: recent accident counts, days since the last
    accident, share at night, open road hazards (Road Inspection, PostgreSQL) and recent patrols
    (Traffic Enforcement, PostgreSQL on the Ubuntu VM).
-4. Trains a Random Forest on past months ("was there another accident in the next 30 days?")
+4. Trains one Random Forest per window ("was there another accident in the next 1, 7 or 30 days?")
    and predicts that probability for today.
-5. Writes one row per zone to HOTSPOT_PREDICTION in the Accident Case database (MySQL).
+5. Writes one row per zone and window to HOTSPOT_PREDICTION in the Accident Case database (MySQL).
 
 Connection settings come from web/.env, so the website and this script always use the same databases.
 
@@ -38,7 +38,7 @@ ENV_FILE = ROOT / "web" / ".env"
 EARTH_RADIUS_KM = 6371.0
 CLUSTER_RADIUS_KM = 0.4      # accidents within 400 m of each other can form a zone
 MIN_ACCIDENTS = 3            # a zone needs at least 3 verified accidents
-WINDOW_DAYS = 30             # "another accident within the next 30 days"
+WINDOWS = (1, 7, 30)         # "another accident within the next 1, 7 or 30 days", one model each
 PATROL_RADIUS_KM = 1.0
 SEED = 14
 
@@ -192,25 +192,33 @@ def features_at(zone: Zone, t: dt.datetime, hazards, patrols) -> dict:
     }
 
 
-def training_set(zones, hazards, patrols, now):
+def training_set(zones, hazards, patrols, now, window):
+    # Look back at the history in steps: every 14 days for the 30-day window, every day for the 1-day window.
     first = min(a.when for z in zones for a in z.accidents)
+    step = dt.timedelta(days=min(14, window))
     cutoffs = []
     t = first + dt.timedelta(days=60)
-    while t <= now - dt.timedelta(days=WINDOW_DAYS):
+    while t <= now - dt.timedelta(days=window):
         cutoffs.append(t)
-        t += dt.timedelta(days=14)
+        t += step
 
     X, y = [], []
     for zone in zones:
         for t in cutoffs:
             f = features_at(zone, t, hazards, patrols)
             X.append([f[k] for k in FEATURES])
-            y.append(int(any(t <= a.when < t + dt.timedelta(days=WINDOW_DAYS) for a in zone.accidents)))
+            y.append(int(any(t <= a.when < t + dt.timedelta(days=window) for a in zone.accidents)))
     return np.array(X, dtype=float), np.array(y), len(cutoffs)
 
 
-def risk_level(p: float) -> str:
-    return "Critical" if p >= 0.75 else "High" if p >= 0.5 else "Medium" if p >= 0.25 else "Low"
+# A 5% chance of a crash tomorrow is as worrying as a 50% chance within a month,
+# so each window has its own cut-offs for Critical, High and Medium.
+LEVEL_CUTOFFS = {1: (0.10, 0.05, 0.02), 7: (0.40, 0.25, 0.10), 30: (0.75, 0.50, 0.25)}
+
+
+def risk_level(p: float, window: int) -> str:
+    critical, high, medium = LEVEL_CUTOFFS[window]
+    return "Critical" if p >= critical else "High" if p >= high else "Medium" if p >= medium else "Low"
 
 
 # --------------------------------------------------------------------------- main
@@ -253,36 +261,38 @@ def main():
     if not zones:
         sys.exit("No zone has at least 3 accidents within 400 m, so there is nothing to predict.")
 
-    X, y, steps = training_set(zones, hazards, patrols, now)
-    print(f"Training on {len(y)} zone-fortnights ({steps} per zone); {y.sum()} were followed by an accident within {WINDOW_DAYS} days")
-
-    model = RandomForestClassifier(n_estimators=300, max_depth=4, min_samples_leaf=2,
-                                   class_weight="balanced", random_state=SEED)
-    if len(set(y)) < 2:
-        # Every sample has the same outcome, so there is nothing to learn; use the observed rate.
-        rate = float(y.mean())
-        print(f"  Only one outcome in the history; every zone gets the observed rate {rate:.2f}")
-        predict = lambda rows: np.full(len(rows), rate)  # noqa: E731
-    else:
-        folds = min(5, int(np.bincount(y).min()))
-        if folds >= 2:
-            auc = cross_val_score(model, X, y, cv=StratifiedKFold(folds, shuffle=True, random_state=SEED), scoring="roc_auc")
-            print(f"  Cross-validated ROC AUC: {auc.mean():.2f} (+/- {auc.std():.2f}) over {folds} folds")
-        model.fit(X, y)
-        importance = sorted(zip(FEATURES, model.feature_importances_), key=lambda p: -p[1])
-        print("  Most useful signals: " + ", ".join(f"{name} {weight:.2f}" for name, weight in importance[:4]))
-        predict = lambda rows: model.predict_proba(rows)[:, 1]  # noqa: E731
-
     for zone in zones:
         zone.features = features_at(zone, now, hazards, patrols)
-    probabilities = predict(np.array([[z.features[k] for k in FEATURES] for z in zones], dtype=float))
-    for zone, p in zip(zones, probabilities):
-        zone.risk = round(float(p), 4)
-    zones.sort(key=lambda z: -z.risk)
+    current = np.array([[z.features[k] for k in FEATURES] for z in zones], dtype=float)
 
-    print(f"\n{'Zone':<42} {'District':<14} {'Acc.':>4} {'Risk':>6}  Level")
-    for z in zones:
-        print(f"{z.label[:41]:<42} {z.district:<14} {len(z.accidents):>4} {z.risk:>6.0%}  {risk_level(z.risk)}")
+    results = {}
+    for window in WINDOWS:
+        print(f"\n--- Next {window} {'day' if window == 1 else 'days'} ---")
+        X, y, steps = training_set(zones, hazards, patrols, now, window)
+        print(f"Training on {len(y)} samples ({steps} per zone); {y.sum()} were followed by an accident within {window} days")
+
+        # No class weighting: the percentage should stay close to how often accidents really followed.
+        model = RandomForestClassifier(n_estimators=300, max_depth=4, min_samples_leaf=2, random_state=SEED)
+        if len(set(y)) < 2:
+            # Every sample has the same outcome, so there is nothing to learn; use the observed rate.
+            rate = float(y.mean()) if len(y) else 0.0
+            print(f"  Only one outcome in the history; every zone gets the observed rate {rate:.2f}")
+            probabilities = np.full(len(zones), rate)
+        else:
+            folds = min(5, int(np.bincount(y).min()))
+            if folds >= 2:
+                auc = cross_val_score(model, X, y, cv=StratifiedKFold(folds, shuffle=True, random_state=SEED), scoring="roc_auc")
+                print(f"  Cross-validated ROC AUC: {auc.mean():.2f} (+/- {auc.std():.2f}) over {folds} folds")
+            model.fit(X, y)
+            importance = sorted(zip(FEATURES, model.feature_importances_), key=lambda p: -p[1])
+            print("  Most useful signals: " + ", ".join(f"{name} {weight:.2f}" for name, weight in importance[:4]))
+            probabilities = model.predict_proba(current)[:, 1]
+
+        ranked = sorted(zip(zones, (round(float(p), 4) for p in probabilities)), key=lambda pair: -pair[1])
+        results[window] = ranked
+        print(f"{'Zone':<42} {'District':<14} {'Acc.':>4} {'Risk':>6}  Level")
+        for z, risk in ranked:
+            print(f"{z.label[:41]:<42} {z.district:<14} {len(z.accidents):>4} {risk:>6.0%}  {risk_level(risk, window)}")
 
     if args.dry_run:
         print("\nDry run: nothing written.")
@@ -294,17 +304,20 @@ def main():
     cur.execute("SELECT MAX(prediction_id) FROM HOTSPOT_PREDICTION WHERE prediction_id LIKE 'PRD%%'")
     last = cur.fetchone()[0]
     number = int(last[3:]) if last else 0
-    for z in zones:
-        number += 1
-        cur.execute(
-            """INSERT INTO HOTSPOT_PREDICTION (prediction_id, zone_label, district, centre_latitude, centre_longitude,
-               radius_m, accident_count, last_accident_date, risk_score, risk_level, window_days, model_version, generated_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (f"PRD{number:04d}", z.label, z.district, round(z.lat, 7), round(z.lng, 7), z.radius_m, len(z.accidents),
-             max(a.when for a in z.accidents), z.risk, risk_level(z.risk), WINDOW_DAYS, version, now))
+    written = 0
+    for window, ranked in results.items():
+        for z, risk in ranked:
+            number += 1
+            written += 1
+            cur.execute(
+                """INSERT INTO HOTSPOT_PREDICTION (prediction_id, zone_label, district, centre_latitude, centre_longitude,
+                   radius_m, accident_count, last_accident_date, risk_score, risk_level, window_days, model_version, generated_at)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (f"PRD{number:04d}", z.label, z.district, round(z.lat, 7), round(z.lng, 7), z.radius_m, len(z.accidents),
+                 max(a.when for a in z.accidents), risk, risk_level(risk, window), window, version, now))
     conn.commit()
     conn.close()
-    print(f"\nWrote {len(zones)} zones to HOTSPOT_PREDICTION (Accident Case database), model {version}.")
+    print(f"\nWrote {written} rows ({len(zones)} zones x {len(WINDOWS)} windows) to HOTSPOT_PREDICTION (Accident Case database), model {version}.")
 
 
 if __name__ == "__main__":

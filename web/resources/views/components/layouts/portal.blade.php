@@ -16,10 +16,13 @@
             ['Dashboard', 'inspector.dashboard', 'layout-dashboard', 'inspector.dashboard'],
             ['Hotspot map', 'inspector.map', 'map', 'inspector.map'],
             ['Inspections', 'inspector.inspections.index', 'clipboard-check', 'inspector.inspections.*'],
-            ['Repairs', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
+            ['Maintenance', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
         ],
         'it' => [
+            ['Overview', 'it.overview', 'layout-dashboard', 'it.overview'],
             ['Users', 'it.users', 'users', 'it.users*'],
+            ['Audit trail', 'it.audit', 'scroll-text', 'it.audit'],
+            ['Backup and recovery', 'it.backups', 'database-backup', 'it.backups*'],
         ],
         default => [],
     };
@@ -69,7 +72,7 @@
                 <span class="grid size-9 shrink-0 place-items-center rounded-full bg-rs-amber font-display text-sm font-bold text-rs-ink" aria-hidden="true">{{ $user->initials() }}</span>
                 <span class="min-w-0">
                     <span class="block truncate font-semibold text-white" title="{{ $user->full_name }}">{{ $user->full_name }}</span>
-                    <span class="block text-xs text-rs-navy-200">{{ $user->user_id }}</span>
+                    <span class="block text-xs text-rs-navy-200">{{ $user->roleLabel() }}</span>
                 </span>
             </div>
             <form method="POST" action="{{ route('logout') }}" class="mt-3">

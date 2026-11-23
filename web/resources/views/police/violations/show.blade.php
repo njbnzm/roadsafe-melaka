@@ -21,24 +21,9 @@
                     <ul class="px-4">
                         @foreach ($outcomes as $o)
                             <li class="border-t border-rs-line py-3 first:border-t-0">
-                                <div class="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <p class="font-semibold">{{ $o->outcome_type }} <span class="font-normal text-rs-muted">· {{ $o->outcome_id }}</span></p>
-                                        <p class="text-sm text-rs-muted">{{ Carbon::parse($o->outcome_date)->format('j M Y') }} · recorded by {{ $names[$o->recorded_by_traffic_police_id] ?? $o->recorded_by_traffic_police_id }}</p>
-                                        @if ($o->description)<p class="text-sm">{{ $o->description }}</p>@endif
-                                    </div>
-                                    <x-status-badge :status="$o->outcome_status" />
-                                </div>
-                                <form method="POST" action="{{ route('police.violations.outcomes.update', [$violation->violation_id, $o->outcome_id]) }}" class="mt-2 flex flex-wrap items-end gap-3">
-                                    @csrf @method('PATCH')
-                                    <div class="field">
-                                        <label for="status-{{ $o->outcome_id }}">Update status</label>
-                                        <select id="status-{{ $o->outcome_id }}" name="outcome_status" class="input">
-                                            @foreach (V::OUTCOME_STATUSES as $s)<option value="{{ $s }}" @selected($o->outcome_status === $s)>{{ $s }}</option>@endforeach
-                                        </select>
-                                    </div>
-                                    <button type="submit" class="btn btn-outline">Save<span class="sr-only"> {{ $o->outcome_id }}</span></button>
-                                </form>
+                                <p class="font-semibold">{{ $o->outcome_type }}</p>
+                                <p class="text-sm text-rs-muted">{{ Carbon::parse($o->outcome_date)->format('j M Y') }} · recorded by {{ $names[$o->recorded_by_traffic_police_id] ?? 'an officer' }}</p>
+                                @if ($o->description)<p class="mt-1 text-sm">{{ $o->description }}</p>@endif
                             </li>
                         @endforeach
                     </ul>
@@ -70,6 +55,11 @@
             <section class="card p-4" aria-labelledby="details-heading">
                 <h2 id="details-heading" class="font-semibold">Details</h2>
                 <dl class="mt-3 grid gap-3 text-sm">
+                    <div><dt class="text-rs-muted">Offender</dt>
+                        <dd><span class="font-semibold">{{ $violation->offender_name }}</span>
+                            @if ($violation->offender_ic || $violation->vehicle_plate)
+                                <span class="block text-rs-muted">{{ collect([$violation->offender_ic ? 'IC '.$violation->offender_ic : null, $violation->vehicle_plate ? 'Plate '.$violation->vehicle_plate : null])->filter()->implode(' · ') }}</span>
+                            @endif</dd></div>
                     <div><dt class="text-rs-muted">Offence</dt><dd>{{ $violation->violation_name }}@if ($violation->type_description)<span class="block text-rs-muted">{{ $violation->type_description }}</span>@endif</dd></div>
                     @if ($violation->description)<div><dt class="text-rs-muted">What happened</dt><dd class="[overflow-wrap:anywhere]">{{ $violation->description }}</dd></div>@endif
                     @if ($violation->activity_id)
@@ -83,7 +73,7 @@
                 <section class="card p-4" aria-labelledby="case-heading">
                     <div class="flex items-center justify-between gap-2"><h2 id="case-heading" class="font-semibold">Accident case</h2><span class="source-tag">Case DB, MySQL</span></div>
                     @if ($offenderError)
-                        <p class="mt-2 text-sm text-rs-red">{{ $offenderError }} Showing IDs only: case {{ $violation->case_id }}, person {{ $violation->identity_id }}.</p>
+                        <p class="mt-2 text-sm text-rs-red">{{ $offenderError }} Case {{ $violation->case_id }}.</p>
                     @else
                         <dl class="mt-3 grid gap-3 text-sm">
                             @if ($offender['case'])
@@ -92,7 +82,7 @@
                             @endif
                             @if ($offender['person'])
                                 <div><dt class="text-rs-muted">Offender</dt>
-                                    <dd><span class="font-semibold">{{ $offender['person']->full_name }}</span> ({{ $offender['person']->identity_id }})
+                                    <dd><span class="font-semibold">{{ $offender['person']->full_name }}</span>
                                         <span class="block text-rs-muted">{{ $offender['person']->role_name }}@if ($offender['person']->vehicle_plate_number_id), {{ $offender['person']->vehicle_plate_number_id }}@endif @if ($offender['person']->contact_info) · {{ $offender['person']->contact_info }}@endif</span></dd></div>
                             @endif
                         </dl>
@@ -112,16 +102,10 @@
                         @foreach (V::OUTCOME_TYPES as $t)<option value="{{ $t }}" @selected(old('outcome_type') === $t)>{{ $t }}</option>@endforeach
                     </select>
                 </div>
-                <div class="field">
-                    <label for="outcome_status">Status</label>
-                    <select id="outcome_status" name="outcome_status" class="input">
-                        @foreach (V::OUTCOME_STATUSES as $s)<option value="{{ $s }}" @selected(old('outcome_status', 'Pending') === $s)>{{ $s }}</option>@endforeach
-                    </select>
-                </div>
             </div>
             <div class="field">
                 <label for="outcome-description">Notes</label>
-                <input id="outcome-description" name="description" type="text" maxlength="500" class="input" value="{{ old('description') }}" placeholder="e.g. Summons number, court date">
+                <input id="outcome-description" name="description" type="text" maxlength="500" class="input" value="{{ old('description') }}" placeholder="e.g. Summons no. MLK123456, or Ayer Keroh Magistrate's Court, 12 Jan 2027">
             </div>
             <div class="flex flex-wrap justify-end gap-3">
                 <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>
@@ -135,9 +119,9 @@
             @csrf
             <div class="field">
                 <label for="v-evidence-file">File <span class="text-rs-red" aria-hidden="true">*</span></label>
-                <input id="v-evidence-file" name="file" type="file" required autofocus accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4" class="input py-2"
+                <input id="v-evidence-file" name="file" type="file" required autofocus accept=".jpg,.jpeg,.png,.webp,.pdf" class="input py-2"
                        aria-describedby="v-evidence-help @error('file', 'evidence') v-evidence-error @enderror" @error('file', 'evidence') aria-invalid="true" @enderror>
-                <p id="v-evidence-help" class="field-help">Photo, PDF or MP4 video, up to 20 MB.</p>
+                <p id="v-evidence-help" class="field-help">A photo (JPG, PNG, WebP) or a PDF, up to 20 MB.</p>
                 @error('file', 'evidence') <p id="v-evidence-error" class="field-error">{{ $message }}</p> @enderror
             </div>
             <div class="field">

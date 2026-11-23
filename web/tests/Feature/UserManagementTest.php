@@ -22,6 +22,7 @@ class UserManagementTest extends TestCase
     {
         $it = $this->it();
         $email = 'new.officer'.random_int(1000, 9999).'@example.com';
+        $ic = '880315-04-'.random_int(1000, 9999);
 
         // Staff roles need a job title and an agency.
         $this->actingAs($it)->post(route('it.users.store'), [
@@ -30,7 +31,7 @@ class UserManagementTest extends TestCase
         ])->assertSessionHasErrors(['job_title', 'organization_id']);
 
         $this->actingAs($it)->post(route('it.users.store'), [
-            'full_name' => 'Test Officer', 'email' => $email, 'phone_number' => '012-345 6789', 'role_id' => User::ROLE_POLICE,
+            'full_name' => 'Test Officer', 'email' => $email, 'ic_number' => $ic, 'phone_number' => '012-345 6789', 'role_id' => User::ROLE_POLICE,
             'job_title' => 'Constable', 'organization_id' => 'ORG0001', 'employment_status' => 'Active',
             'password' => 'Patrol#2026', 'password_confirmation' => 'Patrol#2026',
         ])->assertSessionHasNoErrors();
@@ -41,14 +42,14 @@ class UserManagementTest extends TestCase
 
         // The new officer can sign in and lands on the police portal.
         \Illuminate\Support\Facades\Auth::logout();
-        $this->post(route('login'), ['email' => $email, 'password' => 'Patrol#2026'])->assertRedirect(route('police.dashboard'));
+        $this->post(route('login'), ['login' => str_replace('-', '', $ic), 'password' => 'Patrol#2026'])->assertRedirect(route('police.dashboard'));
         $this->post(route('logout'));
 
         $this->actingAs($it)->get(route('it.users.show', $user->user_id))->assertOk()->assertSee('Active case assignments');
 
         // Changing to a public account removes the staff row.
         $this->actingAs($it)->patch(route('it.users.update', $user->user_id), [
-            'full_name' => 'Test Officer', 'email' => $email, 'role_id' => User::ROLE_PUBLIC,
+            'full_name' => 'Test Officer', 'email' => $email, 'ic_number' => $ic, 'role_id' => User::ROLE_PUBLIC,
         ])->assertSessionHasNoErrors();
         $this->assertFalse(DB::connection('users')->table('STAFF')->where('user_id', $user->user_id)->exists());
     }
@@ -60,7 +61,13 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($public)->get(route('reports.mine'))->assertOk();
 
-        $this->actingAs($it)->post(route('it.users.status', $public->user_id), ['account_status' => 'Suspended'])->assertSessionHas('success');
+        // A suspension needs a reason, which goes into the audit trail.
+        $this->actingAs($it)->post(route('it.users.status', $public->user_id), ['account_status' => 'Suspended'])
+            ->assertSessionHasErrors('reason', null, 'suspend');
+        $this->actingAs($it)->post(route('it.users.status', $public->user_id), ['account_status' => 'Suspended', 'reason' => 'Test: repeated false reports'])
+            ->assertSessionHas('success');
+        $this->assertTrue(DB::connection('users')->table('AUDIT_LOG')->where('action', 'Suspend account')
+            ->where('record_id', $public->user_id)->where('details', 'Test: repeated false reports')->exists());
         $this->actingAs($public->fresh())->get(route('reports.mine'))->assertRedirect(route('login'));
 
         $this->actingAs($it)->post(route('it.users.status', $public->user_id), ['account_status' => 'Active'])->assertSessionHas('success');
@@ -80,7 +87,7 @@ class UserManagementTest extends TestCase
         $target->forceFill(['password' => 'RoadSafe#2026'])->save();
 
         $this->actingAs($it)->patch(route('it.users.update', $target->user_id), [
-            'full_name' => $target->full_name, 'email' => 'aiman.police@example.com', 'role_id' => User::ROLE_PUBLIC,
+            'full_name' => $target->full_name, 'email' => 'aiman.police@example.com', 'ic_number' => $target->ic_number, 'role_id' => User::ROLE_PUBLIC,
         ])->assertSessionHasErrors('email');
     }
 
@@ -88,9 +95,9 @@ class UserManagementTest extends TestCase
     {
         $it = $this->it();
 
-        $this->actingAs($it)->post(route('it.users.status', $it->user_id), ['account_status' => 'Suspended'])->assertSessionHas('error');
+        $this->actingAs($it)->post(route('it.users.status', $it->user_id), ['account_status' => 'Suspended', 'reason' => 'Test'])->assertSessionHas('error');
         $this->actingAs($it)->patch(route('it.users.update', $it->user_id), [
-            'full_name' => $it->full_name, 'email' => $it->email, 'role_id' => User::ROLE_POLICE,
+            'full_name' => $it->full_name, 'email' => $it->email, 'ic_number' => $it->ic_number, 'role_id' => User::ROLE_POLICE,
             'job_title' => 'IT Officer', 'organization_id' => 'ORG0003',
         ])->assertSessionHasErrors('role_id');
         $this->assertSame(User::ROLE_IT, $it->fresh()->role_id);

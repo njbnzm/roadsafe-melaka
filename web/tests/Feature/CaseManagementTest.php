@@ -25,7 +25,6 @@ class CaseManagementTest extends TestCase
     {
         $public = User::where('email', 'deepa.m@example.com')->firstOrFail();
         $this->actingAs($public)->post(route('reports.store'), [
-            'reporter_name' => $public->full_name, 'reporter_contact' => $public->phone_number,
             'report_type' => 'Vehicle collision', 'road' => 'Jalan Hang Tuah', 'district' => 'Melaka Tengah',
             'latitude' => 2.199, 'longitude' => 102.249,
             'statement' => 'Two cars collided at the traffic light, one driver hurt his arm.',
@@ -48,7 +47,7 @@ class CaseManagementTest extends TestCase
         $cases = DB::connection('cases');
 
         $this->actingAs($police)->get(route('police.cases.show', $caseId))->assertOk()
-            ->assertSee('Collision at Jalan Hang Tuah')->assertSee('Original report')->assertSee('Lead Investigator');
+            ->assertSee('Collision at Jalan Hang Tuah')->assertSee('The accident')->assertSee('Lead investigator')->assertDontSee('evidence_stage');
 
         // First finding moves Open to Under Investigation.
         $this->actingAs($police)->post(route('police.cases.logs', $caseId), ['findings' => 'Visited the junction, took measurements.'])
@@ -81,15 +80,34 @@ class CaseManagementTest extends TestCase
         Storage::disk('local')->assertExists($statement->file_path);
 
         $this->actingAs($police)->post(route('police.cases.evidence', $caseId), [
-            'evidence_type_id' => 'EVT0001', 'evidence_stage' => 'Investigation', 'description' => 'Junction photo',
+            'evidence_type_id' => 'EVT0001', 'description' => 'Junction photo',
             'file' => UploadedFile::fake()->image('junction.jpg'),
         ])->assertSessionHasNoErrors();
+        $this->assertSame('Investigation', $cases->table('CASE_EVIDENCE')->where('case_id', $caseId)->where('description', 'Junction photo')->value('evidence_stage'));
+
+        // Police cannot upload video; that is for the public reporter.
+        $this->actingAs($police)->post(route('police.cases.evidence', $caseId), [
+            'evidence_type_id' => 'EVT0001', 'file' => UploadedFile::fake()->create('clip.mp4', 500, 'video/mp4'),
+        ])->assertSessionHasErrors('file', null, 'evidence');
 
         // Add an assisting officer, who must be a police user in the User database.
-        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_id' => 'USR0006', 'role_in_case' => 'Assisting Officer'])
-            ->assertSessionHasErrors('officer_id', null, 'officer');
-        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_id' => 'USR0004', 'role_in_case' => 'Assisting Officer'])
+        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => ['USR0006']])
+            ->assertSessionHasErrors('officer_ids', null, 'officer');
+        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => ['USR0004', 'USR0005']])
             ->assertSessionHas('success');
+
+        // Refer the case to road inspectors: a request in PostgreSQL and a note in the case log.
+        $this->actingAs($police)->post(route('police.cases.referral', $caseId), [
+            'location_area' => 'Jalan Hang Tuah', 'request_note' => 'Traffic light pole leaning into the lane.',
+        ])->assertSessionHas('success');
+        $request = DB::connection('inspections')->table('inspection_schedule')->where('case_id', $caseId)->first();
+        $this->assertSame('Requested', $request->status);
+        $this->assertNull($request->inspector_id);
+        $this->assertTrue($cases->table('INVESTIGATION_LOG')->where('case_id', $caseId)->where('findings', 'like', "Referred to road inspection ({$request->schedule_id})%")->exists());
+        // Only one open referral per case.
+        $this->actingAs($police)->post(route('police.cases.referral', $caseId), [
+            'location_area' => 'Jalan Hang Tuah', 'request_note' => 'Second request for the same case.',
+        ])->assertSessionHas('error');
 
         // Close, then reopen.
         $this->actingAs($police)->post(route('police.cases.status', $caseId), ['case_status_id' => 'CST0004'])->assertSessionHas('success');
@@ -99,16 +117,20 @@ class CaseManagementTest extends TestCase
 
         $this->actingAs($police)->post(route('police.cases.status', $caseId), ['case_status_id' => 'CST0002'])->assertSessionHas('success');
         $this->assertNull($cases->table('ACCIDENT_CASE')->where('case_id', $caseId)->value('closed_date'));
-        $this->assertSame(2, $cases->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->where('assignment_status', 'Active')->count());
+        $this->assertSame(3, $cases->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->where('assignment_status', 'Active')->count());
     }
 
     public function test_case_list_filters(): void
     {
         $police = $this->police('farah.police@example.com');
 
-        $this->actingAs($police)->get(route('police.cases.index'))->assertOk()->assertSee('Assigned to me');
-        $this->actingAs($police)->get(route('police.cases.index', ['scope' => 'all', 'status' => 'all', 'q' => 'CAS0001']))
-            ->assertOk()->assertSee('CAS0001');
+        // Officers see only the cases assigned to them.
+        $this->actingAs($police)->get(route('police.cases.index', ['status' => 'all']))->assertOk()
+            ->assertSee('My cases')->assertSee('CAS0030')->assertDontSee('CAS0001')->assertDontSee('All cases');
+        $this->actingAs($police)->get(route('police.cases.show', 'CAS0030'))->assertOk();
+        // CAS0001 belongs to another officer: farah cannot open it or write to it.
+        $this->actingAs($police)->get(route('police.cases.show', 'CAS0001'))->assertForbidden();
+        $this->actingAs($police)->post(route('police.cases.logs', 'CAS0001'), ['findings' => 'Should not be allowed here.'])->assertForbidden();
         $this->actingAs($police)->get(route('police.cases.show', 'CAS9999'))->assertNotFound();
     }
 

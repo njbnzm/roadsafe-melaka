@@ -13,14 +13,14 @@
             <p class="source-tag mt-2">SQL Server</p>
         </div>
         <div class="card p-4">
-            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">Open cases
+            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">My open cases
                 <x-lucide-folder-open class="size-5 text-rs-blue" aria-hidden="true" /></p>
             @if ($casesError)
                 <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
             @else
                 <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $cases['open'] }}</p>
                 <p class="text-sm text-rs-muted">{{ $cases['awaitingEvidence'] }} waiting for evidence ·
-                    <a href="{{ route('police.cases.index', ['scope' => 'all']) }}" class="font-semibold text-rs-blue underline">view</a></p>
+                    <a href="{{ route('police.cases.index') }}" class="font-semibold text-rs-blue underline">view</a></p>
             @endif
             <p class="source-tag mt-2">MySQL, Exabytes</p>
         </div>
@@ -86,7 +86,8 @@
 
         <div class="grid content-start gap-6">
             <section class="card" aria-labelledby="risk-heading">
-                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map') }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
+                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map', ['window' => $window]) }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
+                <x-risk-window :action="route('police.dashboard')" :window="$window" class="border-b border-rs-line px-4 py-3" />
                 @if ($hotspotsError)
                     <x-db-error :message="$hotspotsError" />
                 @elseif ($hotspots->isEmpty())

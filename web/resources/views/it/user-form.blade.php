@@ -7,7 +7,7 @@
 @endphp
 <x-layouts.portal :title="$editing ? $user->user_id : 'Add a user'"
                   :heading="$editing ? $user->full_name : 'Add a user'"
-                  :subheading="$editing ? $user->user_id.' · '.$user->roleLabel().' · joined '.$user->created_at->format('j M Y') : 'Saved to the User Management database (MySQL, Exabytes).'">
+                  :subheading="$editing ? 'IC '.$user->ic_number.' · '.$user->roleLabel().' · joined '.$user->created_at->format('j M Y') : 'Saved to the User Management database (MySQL, Exabytes).'">
     <p class="-mt-3 mb-5"><a href="{{ route('it.users') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
         <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to users</a></p>
 
@@ -38,6 +38,14 @@
                     <input id="full_name" name="full_name" type="text" maxlength="150" required class="input" autocomplete="off"
                            value="{{ old('full_name', $user->full_name ?? '') }}" @error('full_name') aria-invalid="true" aria-describedby="full_name-error" @enderror>
                     @error('full_name') <p id="full_name-error" class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div class="field">
+                    <label for="ic_number">IC number <span class="text-rs-red" aria-hidden="true">*</span></label>
+                    <input id="ic_number" name="ic_number" type="text" inputmode="numeric" maxlength="14" required class="input tabular-nums" autocomplete="off"
+                           placeholder="900101-04-5123" data-ic-input value="{{ old('ic_number', $user->ic_number ?? '') }}"
+                           aria-describedby="ic_number-help @error('ic_number') ic_number-error @enderror" @error('ic_number') aria-invalid="true" @enderror>
+                    <p id="ic_number-help" class="field-help">12 digits; the dashes are added for you.</p>
+                    @error('ic_number') <p id="ic_number-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
                     <label for="email">Email <span class="text-rs-red" aria-hidden="true">*</span></label>
@@ -92,14 +100,14 @@
                     <legend class="float-left w-full font-semibold sm:col-span-2">First password</legend>
                     <div class="field">
                         <label for="password">Password <span class="text-rs-red" aria-hidden="true">*</span></label>
-                        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" class="input"
-                               aria-describedby="password-help @error('password') password-error @enderror" @error('password') aria-invalid="true" @enderror>
-                        <p id="password-help" class="field-help">At least 8 characters. Tell the person in person or by phone.</p>
+                        <x-password-input id="password" autocomplete="new-password" meter
+                                          :describedby="'password-help'.($errors->has('password') ? ' password-error' : '')" :invalid="$errors->has('password')" />
+                        <p id="password-help" class="field-help">8+ characters with upper and lower case and a number. Tell the person in person or by phone.</p>
                         @error('password') <p id="password-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field">
                         <label for="password_confirmation">Type it again <span class="text-rs-red" aria-hidden="true">*</span></label>
-                        <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" class="input">
+                        <x-password-input id="password_confirmation" name="password_confirmation" autocomplete="new-password" />
                     </div>
                 </fieldset>
             @endunless
@@ -148,11 +156,18 @@
                 </section>
             </div>
 
-            <x-dialog id="suspend-dialog" title="Suspend {{ $user->full_name }}?">
+            <x-dialog id="suspend-dialog" title="Suspend {{ $user->full_name }}?" bag="suspend">
                 <form method="POST" action="{{ route('it.users.status', $user->user_id) }}" class="grid gap-4 p-5" data-submitting="Suspending...">
                     @csrf
                     <input type="hidden" name="account_status" value="Suspended">
                     <p>They will be signed out on their next click and cannot sign in until you restore the account. Their reports, cases and records are kept.</p>
+                    <div class="field">
+                        <label for="suspend-reason">Reason <span class="text-rs-red" aria-hidden="true">*</span></label>
+                        <textarea id="suspend-reason" name="reason" rows="3" maxlength="300" class="input"
+                                  placeholder="e.g. 5 false reports rejected by traffic police this week; or instruction from PDRM after a disciplinary case"
+                                  @error('reason', 'suspend') aria-invalid="true" aria-describedby="suspend-reason-error" @enderror>{{ old('reason') }}</textarea>
+                        @error('reason', 'suspend') <p id="suspend-reason-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
                     <div class="flex flex-wrap justify-end gap-3">
                         <button type="button" class="btn btn-outline" data-dialog-close autofocus>Keep active</button>
                         <button type="submit" class="btn btn-danger"><span data-label>Suspend account</span></button>
@@ -165,14 +180,15 @@
                     @csrf
                     <div class="field">
                         <label for="new-password">New password</label>
-                        <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" autofocus class="input"
-                               aria-describedby="new-password-help @error('password', 'password') new-password-error @enderror" @error('password', 'password') aria-invalid="true" @enderror>
-                        <p id="new-password-help" class="field-help">At least 8 characters. Also signs them out of "keep me signed in" on every device.</p>
+                        <x-password-input id="new-password" autocomplete="new-password" autofocus meter
+                                          :describedby="'new-password-help'.($errors->getBag('password')->has('password') ? ' new-password-error' : '')"
+                                          :invalid="$errors->getBag('password')->has('password')" />
+                        <p id="new-password-help" class="field-help">8+ characters with upper and lower case and a number. Also ends "keep me signed in" on every device.</p>
                         @error('password', 'password') <p id="new-password-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field">
                         <label for="new-password-confirmation">Type it again</label>
-                        <input id="new-password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" class="input">
+                        <x-password-input id="new-password-confirmation" name="password_confirmation" autocomplete="new-password" />
                     </div>
                     <div class="flex flex-wrap justify-end gap-3">
                         <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>

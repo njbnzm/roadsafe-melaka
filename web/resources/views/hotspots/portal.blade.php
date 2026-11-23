@@ -18,11 +18,12 @@
 
         <section aria-labelledby="list-heading">
             <div class="mb-3 flex items-center justify-between gap-2">
-                <h2 id="list-heading" class="text-lg font-semibold">Predicted risk, next 30 days</h2>
+                <h2 id="list-heading" class="text-lg font-semibold">Predicted risk, {{ strtolower(\App\Support\RiskWindow::label($window)) }}</h2>
                 @if (auth()->user()->roleKey() === 'police')
                     <a href="{{ route('police.patrols.create') }}" class="btn btn-outline btn-sm"><x-lucide-calendar-plus aria-hidden="true" />Plan a patrol</a>
                 @endif
             </div>
+            <x-risk-window :action="url()->current()" :window="$window" class="mb-3" />
             @if ($zonesError)
                 <div class="card"><x-db-error :message="$zonesError" /></div>
             @elseif ($zones->isEmpty())

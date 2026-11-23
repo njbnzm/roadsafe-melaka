@@ -22,7 +22,7 @@
         </div>
         <div class="field min-w-56 flex-1">
             <label for="q">Search</label>
-            <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Name, email or user ID">
+            <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Name, email or IC number">
         </div>
         <button type="submit" class="btn btn-primary"><x-lucide-search aria-hidden="true" />Show users</button>
         @if ($search !== '' || $role || $status)
@@ -43,7 +43,7 @@
                     <tbody>
                     @foreach ($users as $u)
                         <tr>
-                            <td><span class="id">{{ $u->user_id }}</span><span class="block min-w-36 font-semibold">{{ $u->full_name }}</span></td>
+                            <td><span class="block min-w-36 font-semibold">{{ $u->full_name }}</span><span class="block text-xs tabular-nums text-rs-muted">IC {{ $u->ic_number }}</span></td>
                             <td class="[overflow-wrap:anywhere]">{{ $u->email }}</td>
                             <td class="whitespace-nowrap">{{ $u->role_name }}@if ($u->job_title)<span class="block text-xs text-rs-muted">{{ $u->job_title }}</span>@endif</td>
                             <td class="min-w-40">{{ $u->organization_name ?? 'Public' }}</td>

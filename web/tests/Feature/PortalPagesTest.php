@@ -26,14 +26,14 @@ class PortalPagesTest extends TestCase
     {
         // A guest clicks "Report an accident", is sent to sign in, then signs in as police.
         $this->get(route('reports.create'))->assertRedirect(route('login'));
-        $this->post(route('login'), ['email' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
+        $this->post(route('login'), ['login' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
             ->assertRedirect(route('police.dashboard'));
     }
 
     public function test_sign_in_returns_to_an_allowed_page(): void
     {
         $this->get(route('police.cases.index'));
-        $this->post(route('login'), ['email' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
+        $this->post(route('login'), ['login' => 'aiman.police@example.com', 'password' => 'RoadSafe#2026'])
             ->assertRedirect(route('police.cases.index'));
     }
 
