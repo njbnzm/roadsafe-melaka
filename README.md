@@ -27,7 +27,7 @@ Each module keeps its data in a different DBMS. The PHP site connects to all fiv
 ```
 database/   SQL scripts and dummy data for the five databases (see database/README.md)
 design/     Logo, colours and UI rules (see design/MASTER.md)
-docs/       Setup guide (docs/SETUP.md) and local testing (docs/LOCAL-TESTING.md)
+docs/       Team guide, what each member does (docs/TEAM-GUIDE.md); setup (docs/SETUP.md); local testing (docs/LOCAL-TESTING.md)
 web/        The Laravel 12 website
 ai/         Python hotspot and recurrence model (see ai/README.md)
 ```

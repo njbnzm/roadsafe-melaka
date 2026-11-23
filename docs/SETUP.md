@@ -1,5 +1,7 @@
 # Setting up RoadSafe
 
+New to the project? Start with `docs/TEAM-GUIDE.md`, which says what each member does. This file has the detailed install steps it refers to.
+
 ## Part 1: The machine that runs the website
 
 Only the laptop that runs the Laravel site needs this part. Members who only host a database can skip to Part 2.
