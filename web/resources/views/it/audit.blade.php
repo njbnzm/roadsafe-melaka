@@ -1,64 +1,82 @@
-@php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Audit trail" heading="Audit trail"
-                  subheading="Every sign-in, change and backup across the system, newest first. Stored in AUDIT_LOG (User database, MySQL).">
-    <form method="GET" action="{{ route('it.audit') }}" class="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto] lg:items-end" role="search">
-        <div class="field">
-            <label for="module">Module</label>
-            <select id="module" name="module" class="input">
-                <option value="">All modules</option>
-                @foreach ($data['modules'] ?? [] as $m)<option value="{{ $m }}" @selected($filters['module'] === $m)>{{ $m }}</option>@endforeach
-            </select>
+@php
+    use Illuminate\Support\Carbon;
+    $actionClass = fn ($action) => match (true) {
+        str_contains($action, 'Failed') || str_contains($action, 'Delete') || str_contains($action, 'Reject') => 'badge-rejected',
+        str_contains($action, 'Sign') => 'badge-progress',
+        str_contains($action, 'backup') || str_contains($action, 'Restore') || str_contains($action, 'Verify') => 'badge-verified',
+        default => 'badge-closed',
+    };
+@endphp
+<x-layouts.portal title="System audit trail">
+    <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold">System audit trail</h1>
+            <p class="mt-1 text-rs-muted">Monitoring: <strong class="text-rs-ink">{{ $filters['action'] ?: 'All activity' }}</strong></p>
+            <div class="lane-line mt-3" aria-hidden="true"></div>
         </div>
-        <div class="field">
-            <label for="action">Action</label>
-            <select id="action" name="action" class="input">
-                <option value="">All actions</option>
-                @foreach ($data['actions'] ?? [] as $a)<option value="{{ $a }}" @selected($filters['action'] === $a)>{{ $a }}</option>@endforeach
-            </select>
-        </div>
-        <div class="field">
-            <label for="who">Person or record</label>
-            <input id="who" name="who" type="search" value="{{ $filters['who'] }}" class="input" placeholder="Name, email, IC or ID">
-        </div>
-        <div class="field">
-            <label for="from">From</label>
-            <input id="from" name="from" type="date" value="{{ $filters['from'] }}" class="input">
-        </div>
-        <div class="field">
-            <label for="to">To</label>
-            <input id="to" name="to" type="date" value="{{ $filters['to'] }}" class="input">
-        </div>
-        <div class="flex gap-2">
-            <button type="submit" class="btn btn-primary">Filter</button>
-            @if (array_filter($filters))<a href="{{ route('it.audit') }}" class="btn btn-outline">Clear</a>@endif
-        </div>
-    </form>
+        <a href="{{ url()->full() }}" class="btn btn-outline"><x-lucide-refresh-cw aria-hidden="true" />Refresh log</a>
+    </header>
 
-    <section class="card" aria-label="Audit entries">
+    <section class="card" aria-label="Audit log">
+        <form method="GET" action="{{ route('it.audit') }}" class="flex flex-wrap items-end gap-3 p-4 sm:p-5" role="search">
+            <div class="flex min-w-64 flex-1">
+                <label for="q" class="sr-only">Search logs</label>
+                <div class="relative flex-1">
+                    <x-lucide-search class="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-rs-muted" aria-hidden="true" />
+                    <input id="q" name="q" type="search" value="{{ $filters['q'] }}" class="input rounded-r-none pl-10" placeholder="Search logs...">
+                </div>
+                <button type="submit" class="btn btn-primary rounded-l-none px-3.5" aria-label="Search"><x-lucide-search aria-hidden="true" /></button>
+            </div>
+            <div class="field min-w-48">
+                <label for="action" class="text-sm">Monitoring</label>
+                <select id="action" name="action" class="input" data-autosubmit>
+                    <option value="">All activity</option>
+                    @foreach ($data['actions'] ?? [] as $a)<option value="{{ $a }}" @selected($filters['action'] === $a)>{{ $a }}</option>@endforeach
+                </select>
+            </div>
+            @if ($filters['q'] !== '' || $filters['action'] !== '')
+                <a href="{{ route('it.audit') }}" class="btn btn-outline">Clear</a>
+            @endif
+        </form>
+
         @if ($error)
             <x-db-error :message="$error" />
-        @elseif ($data['entries']->isEmpty())
-            <p class="p-8 text-center text-rs-muted">No entries match these filters.</p>
         @else
-            <div class="table-wrap">
-                <table class="data-table">
-                    <caption class="sr-only">{{ $data['entries']->total() }} audit entries, newest first</caption>
-                    <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Details</th><th scope="col">IP address</th></tr></thead>
-                    <tbody>
-                    @foreach ($data['entries'] as $e)
-                        <tr>
-                            <td class="whitespace-nowrap">{{ Carbon::parse($e->created_at)->format('j M Y') }}<span class="block text-xs text-rs-muted">{{ Carbon::parse($e->created_at)->format('g:i:s a') }}</span></td>
-                            <td class="min-w-40">@if ($e->full_name){{ $e->full_name }}<span class="block text-xs text-rs-muted">{{ $e->role_name }}</span>@else<span class="text-rs-muted">Not signed in</span>@endif</td>
-                            <td class="min-w-36">{{ $e->action }}<span class="block text-xs text-rs-muted">{{ $e->module }}</span></td>
-                            <td class="id whitespace-nowrap">{{ $e->record_id }}</td>
-                            <td class="min-w-56 [overflow-wrap:anywhere]">{{ $e->details }}</td>
-                            <td class="whitespace-nowrap text-sm tabular-nums">{{ $e->ip_address }}</td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-rs-line px-4 py-3 sm:px-5">
+                <p class="flex items-center gap-2 text-sm text-rs-muted"><x-lucide-info class="size-4" aria-hidden="true" />
+                    Showing <strong class="text-rs-ink tabular-nums">{{ number_format($data['entries']->total()) }}</strong> log {{ Str::plural('entry', $data['entries']->total()) }}</p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="{{ route('it.audit.export', array_filter($filters)) }}" class="btn btn-outline btn-sm"><x-lucide-download aria-hidden="true" />Export</a>
+                    <button type="button" class="btn btn-outline btn-sm" data-compact-toggle="audit-table" aria-pressed="false"><x-lucide-minimize-2 aria-hidden="true" />Compact</button>
+                </div>
             </div>
-            <div class="border-t border-rs-line px-4 py-3">{{ $data['entries']->links() }}</div>
+
+            @if ($data['entries']->isEmpty())
+                <p class="border-t border-rs-line p-8 text-center text-rs-muted">No log entries match.</p>
+            @else
+                <div class="table-wrap max-h-[640px] overflow-y-auto border-t border-rs-line">
+                    <table class="data-table" id="audit-table">
+                        <caption class="sr-only">Audit log, newest first</caption>
+                        <thead class="sticky top-0 z-10">
+                        <tr><th scope="col">User ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Action</th><th scope="col">Details</th><th scope="col">When</th></tr>
+                        </thead>
+                        <tbody>
+                        @foreach ($data['entries'] as $e)
+                            <tr>
+                                <td class="whitespace-nowrap font-mono text-[13px]">{{ $e->user_id ?? '-' }}</td>
+                                <td class="min-w-36 font-semibold">{{ $e->full_name ?? '-' }}</td>
+                                <td class="whitespace-nowrap">{{ $e->email ?? '-' }}</td>
+                                <td><span class="inline-flex whitespace-nowrap rounded-full bg-rs-canvas px-2.5 py-0.5 text-[13px] font-semibold text-rs-muted">{{ $e->role_name ?? '-' }}</span></td>
+                                <td><span class="badge {{ $actionClass($e->action) }}">{{ $e->action }}</span></td>
+                                <td class="min-w-56 [overflow-wrap:anywhere]">{{ $e->details }}@if ($e->record_id)<span class="block text-xs text-rs-muted">{{ $e->record_id }}</span>@endif</td>
+                                <td class="whitespace-nowrap tabular-nums">{{ Carbon::parse($e->created_at)->format('j M Y') }}<span class="block text-xs text-rs-muted">{{ Carbon::parse($e->created_at)->format('g:i:s a') }}</span></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="border-t border-rs-line px-4 py-3">{{ $data['entries']->links() }}</div>
+            @endif
         @endif
     </section>
 </x-layouts.portal>

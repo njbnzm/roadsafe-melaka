@@ -16,6 +16,8 @@ class Identity
     ];
 
     public const IC_PATTERN = '/^\d{6}-\d{2}-\d{4}$/';
+    /** Malaysian mobile numbers, stored with one dash after the prefix: 012-3456789 or 011-23456789. */
+    public const PHONE_PATTERN = '/^01\d-\d{7,8}$/';
     public const NAME_PATTERN = "/^[\\pL\\s'.@\\/-]+$/u";
 
     /** Accepts 900101045123 or 900101-04-5123 and returns 900101-04-5123. */
@@ -26,6 +28,14 @@ class Identity
         return strlen($digits) === 12
             ? substr($digits, 0, 6).'-'.substr($digits, 6, 2).'-'.substr($digits, 8)
             : trim((string) $value);
+    }
+
+    /** Accepts 0123456789, 012 345 6789 or 012-3456789 and returns 012-3456789. */
+    public static function normalisePhone(?string $value): string
+    {
+        $digits = preg_replace('/\D/', '', (string) $value);
+
+        return preg_match('/^01\d{8,9}$/', $digits) ? substr($digits, 0, 3).'-'.substr($digits, 3) : trim((string) $value);
     }
 
     /** The first six digits of a MyKad are the birth date (YYMMDD); reject impossible dates like 991345. */

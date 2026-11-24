@@ -33,7 +33,7 @@
             </section>
 
             <section class="card" aria-labelledby="photos-heading">
-                <div class="card-head"><h2 id="photos-heading">Photos and videos from the reporter</h2><span class="source-tag">Case database, MySQL</span></div>
+                <div class="card-head"><h2 id="photos-heading">Photos and videos from the reporter</h2></div>
                 @if ($evidenceError)
                     <x-db-error :message="$evidenceError" />
                 @elseif ($evidence->isEmpty())
@@ -66,7 +66,7 @@
             @if ($report->status === 'Pending')
                 <section class="card p-4" aria-labelledby="decision-heading">
                     <h2 id="decision-heading" class="font-semibold">Your decision</h2>
-                    <p class="mt-1 text-sm text-rs-muted">Verifying opens a case in the Case database and assigns it to you.
+                    <p class="mt-1 text-sm text-rs-muted">Verifying opens a case and assigns it to you.
                         Rejecting closes the report with no case.</p>
                     <div class="mt-4 flex flex-wrap gap-3">
                         <button type="button" class="btn btn-primary" data-dialog-open="verify-dialog"><x-lucide-check aria-hidden="true" />Verify and open case</button>

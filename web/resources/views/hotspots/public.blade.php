@@ -4,8 +4,7 @@
         <h1 class="text-2xl font-bold sm:text-3xl">Accident hotspots in Melaka</h1>
         <div class="lane-line mt-3" aria-hidden="true"></div>
         <p class="mt-4 max-w-3xl text-rs-muted">Stretches of road where verified accidents keep happening, ranked by how likely another one is
-            soon. Take extra care here, especially at night and in the rain.</p>
-        <x-risk-window :action="route('hotspots')" :window="$window" class="mt-4" />
+            in the next 30 days. Take extra care here, especially at night and in the rain.</p>
 
         @if ($zonesError)
             <div class="card mt-6"><x-db-error :message="$zonesError" /></div>
@@ -30,8 +29,7 @@
             </div>
 
             <p class="mt-6 max-w-3xl text-sm text-rs-muted">
-                Calculated {{ Carbon::parse($zones->first()->generated_at)->format('j M Y, g:i a') }} from verified reports by RoadSafe's model
-                ({{ $zones->first()->model_version }}). A percentage is an estimate from past accidents, not a guarantee: a road with a low score can still be dangerous.
+                Calculated {{ Carbon::parse($zones->first()->generated_at)->format('j M Y, g:i a') }} from verified accident reports. A percentage is an estimate from past accidents, not a guarantee: a road with a low score can still be dangerous.
             </p>
         @endif
         <script type="application/json" id="hotspot-data">@json($mapData)</script>

@@ -71,7 +71,7 @@
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h2 id="numbers-heading" class="text-2xl font-bold">Reports across Melaka</h2>
-                    <p class="mt-1 text-sm text-rs-muted">Live from the Accident Report database.</p>
+                    <p class="mt-1 text-sm text-rs-muted">Live from reports sent through RoadSafe.</p>
                 </div>
                 <a href="{{ route('hotspots') }}" class="btn btn-outline"><x-lucide-map aria-hidden="true" />See where accidents keep happening</a>
             </div>

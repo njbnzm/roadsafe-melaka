@@ -1,6 +1,6 @@
 @props(['id', 'name' => 'password', 'autocomplete' => 'current-password', 'describedby' => null, 'invalid' => false, 'meter' => false])
 
-{{-- Password field with a show/hide button. With meter, a strength bar and checklist update as the person types. --}}
+{{-- Password field with a show/hide button. With meter, a strength bar updates as the person types. --}}
 <div class="relative">
     <input id="{{ $id }}" name="{{ $name }}" type="password" autocomplete="{{ $autocomplete }}" maxlength="72"
            {{ $attributes->merge(['class' => 'input pr-24']) }}
@@ -11,18 +11,10 @@
             data-toggle-password="{{ $id }}" aria-controls="{{ $id }}" aria-pressed="false">Show</button>
 </div>
 @if ($meter)
-    <div id="{{ $id }}-strength" class="mt-2" data-strength-meter hidden>
-        <div class="flex items-center gap-3">
-            <div class="flex h-2 flex-1 gap-1" aria-hidden="true">
-                @for ($i = 1; $i <= 4; $i++)<span class="flex-1 rounded-full bg-rs-line" data-strength-bar></span>@endfor
-            </div>
-            <span class="w-20 text-right text-sm font-semibold" data-strength-label aria-live="polite"></span>
+    <div id="{{ $id }}-strength" class="mt-2 flex items-center gap-3" data-strength-meter hidden>
+        <div class="flex h-2 flex-1 gap-1" aria-hidden="true">
+            @for ($i = 1; $i <= 4; $i++)<span class="flex-1 rounded-full bg-rs-line" data-strength-bar></span>@endfor
         </div>
-        <ul class="mt-2 grid gap-0.5 text-[13px] text-rs-muted sm:grid-cols-2">
-            <li data-check="length">At least 8 characters</li>
-            <li data-check="case">Upper and lower case letters</li>
-            <li data-check="number">At least one number</li>
-            <li data-check="symbol">A symbol such as # or ! (makes it strong)</li>
-        </ul>
+        <span class="w-20 text-right text-sm font-semibold" data-strength-label aria-live="polite"></span>
     </div>
 @endif

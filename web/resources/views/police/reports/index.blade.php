@@ -1,4 +1,4 @@
-<x-layouts.portal title="Accident reports" heading="Accident reports" subheading="Reports from the public, stored in the Accident Report database (SQL Server).">
+<x-layouts.portal title="Accident reports" heading="Accident reports" subheading="Accidents reported by the public.">
     <form method="GET" action="{{ route('police.reports.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
         <div class="field min-w-40">
             <label for="status">Status</label>

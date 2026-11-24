@@ -5,9 +5,9 @@
 3. For each zone, builds features from its history: recent accident counts, days since the last
    accident, share at night, open road hazards (Road Inspection, PostgreSQL) and recent patrols
    (Traffic Enforcement, PostgreSQL on the Ubuntu VM).
-4. Trains one Random Forest per window ("was there another accident in the next 1, 7 or 30 days?")
+4. Trains a Random Forest on past months ("was there another accident in the next 30 days?")
    and predicts that probability for today.
-5. Writes one row per zone and window to HOTSPOT_PREDICTION in the Accident Case database (MySQL).
+5. Writes one row per zone to HOTSPOT_PREDICTION in the Accident Case database (MySQL).
 
 Connection settings come from web/.env, so the website and this script always use the same databases.
 
@@ -38,7 +38,7 @@ ENV_FILE = ROOT / "web" / ".env"
 EARTH_RADIUS_KM = 6371.0
 CLUSTER_RADIUS_KM = 0.4      # accidents within 400 m of each other can form a zone
 MIN_ACCIDENTS = 3            # a zone needs at least 3 verified accidents
-WINDOWS = (1, 7, 30)         # "another accident within the next 1, 7 or 30 days", one model each
+WINDOWS = (30,)              # "another accident within the next 30 days"
 PATROL_RADIUS_KM = 1.0
 SEED = 14
 
@@ -211,9 +211,8 @@ def training_set(zones, hazards, patrols, now, window):
     return np.array(X, dtype=float), np.array(y), len(cutoffs)
 
 
-# A 5% chance of a crash tomorrow is as worrying as a 50% chance within a month,
-# so each window has its own cut-offs for Critical, High and Medium.
-LEVEL_CUTOFFS = {1: (0.10, 0.05, 0.02), 7: (0.40, 0.25, 0.10), 30: (0.75, 0.50, 0.25)}
+# Chance of another accident within 30 days: 75% or more is Critical, 50% High, 25% Medium.
+LEVEL_CUTOFFS = {30: (0.75, 0.50, 0.25)}
 
 
 def risk_level(p: float, window: int) -> str:
@@ -317,7 +316,7 @@ def main():
                  max(a.when for a in z.accidents), risk, risk_level(risk, window), window, version, now))
     conn.commit()
     conn.close()
-    print(f"\nWrote {written} rows ({len(zones)} zones x {len(WINDOWS)} windows) to HOTSPOT_PREDICTION (Accident Case database), model {version}.")
+    print(f"\nWrote {written} rows ({len(zones)} zones) to HOTSPOT_PREDICTION (Accident Case database), model {version}.")
 
 
 if __name__ == "__main__":

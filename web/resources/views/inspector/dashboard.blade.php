@@ -1,5 +1,5 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Inspector dashboard" heading="Dashboard" subheading="Inspections, hazards and maintenance from the Road Inspection database (PostgreSQL).">
+<x-layouts.portal title="Inspector dashboard" heading="Dashboard" subheading="Your inspections, open hazards and repairs.">
     @if ($error)
         <div class="card"><x-db-error :message="$error" /></div>
     @else

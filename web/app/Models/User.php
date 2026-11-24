@@ -77,7 +77,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return match ($this->roleKey()) {
             'police' => 'police.dashboard',
             'inspector' => 'inspector.dashboard',
-            'it' => 'it.overview',
+            'it' => 'it.audit',
             default => 'reports.mine',
         };
     }

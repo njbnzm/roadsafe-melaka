@@ -19,10 +19,8 @@
             ['Maintenance', 'inspector.actions', 'traffic-cone', 'inspector.actions'],
         ],
         'it' => [
-            ['Overview', 'it.overview', 'layout-dashboard', 'it.overview'],
-            ['Users', 'it.users', 'users', 'it.users*'],
-            ['Audit trail', 'it.audit', 'scroll-text', 'it.audit'],
-            ['Backup and recovery', 'it.backups', 'database-backup', 'it.backups*'],
+            ['Audit trail', 'it.audit', 'scroll-text', 'it.audit*'],
+            ['Database maintenance', 'it.backups', 'database-backup', 'it.backups*'],
         ],
         default => [],
     };

@@ -81,7 +81,7 @@
             </section>
 
             <section class="card" aria-labelledby="crew-heading">
-                <div class="card-head"><h2 id="crew-heading">Crew</h2><span class="source-tag">Names from the User DB</span></div>
+                <div class="card-head"><h2 id="crew-heading">Crew</h2></div>
                 <ul class="px-4">
                     @foreach ($crew as $member)
                         <li class="flex items-center justify-between gap-2 border-t border-rs-line py-3 first:border-t-0">

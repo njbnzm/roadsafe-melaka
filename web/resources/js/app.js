@@ -358,11 +358,6 @@ function initStrengthMeters() {
             bars.forEach((bar, i) => { bar.style.background = i < score ? level.colour : ''; });
             label.textContent = level.label;
             label.style.color = level.colour;
-            Object.entries(checks).forEach(([key, ok]) => {
-                const item = meter.querySelector(`[data-check="${key}"]`);
-                item.textContent = `${ok ? '✓' : '·'} ${item.textContent.replace(/^[✓·] /, '')}`;
-                item.style.color = ok ? '#15803d' : '';
-            });
         };
         input.addEventListener('input', update);
         update();
@@ -375,6 +370,55 @@ function initIcInputs() {
         input.addEventListener('input', () => {
             const d = input.value.replace(/\D/g, '').slice(0, 12);
             input.value = [d.slice(0, 6), d.slice(6, 8), d.slice(8, 12)].filter(Boolean).join('-');
+        });
+    });
+}
+
+/* Mobile number: digits only, one dash after the prefix as the person types (012-3456789). */
+function initPhoneInputs() {
+    document.querySelectorAll('[data-phone-input]').forEach((input) => {
+        input.addEventListener('input', () => {
+            const d = input.value.replace(/\D/g, '').slice(0, 11);
+            input.value = d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d;
+        });
+    });
+}
+
+/* Sign in / Create account switch: swaps the forms in place and keeps the address in step. */
+function initAuthSwitch() {
+    const box = document.querySelector('[data-auth]');
+    if (!box) return;
+    const show = (key) => {
+        box.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+            if (tab.dataset.authTab === key) tab.setAttribute('aria-current', 'page');
+            else tab.removeAttribute('aria-current');
+        });
+        box.querySelectorAll('[data-auth-panel]').forEach((p) => { p.hidden = p.dataset.authPanel !== key; });
+        box.querySelectorAll('[data-auth-intro]').forEach((p) => { p.hidden = p.dataset.authIntro !== key; });
+        document.title = `${key === 'login' ? 'Sign in' : 'Create account'} · RoadSafe Melaka`;
+    };
+    box.querySelectorAll('[data-auth-tab]').forEach((tab) => tab.addEventListener('click', (e) => {
+        e.preventDefault();
+        show(tab.dataset.authTab);
+        history.replaceState(null, '', tab.href);
+        box.querySelector(`[data-auth-panel="${tab.dataset.authTab}"] input:not([type=hidden])`)?.focus();
+    }));
+}
+
+/* Audit table: compact rows, remembered on this device. */
+function initCompactToggles() {
+    document.querySelectorAll('[data-compact-toggle]').forEach((button) => {
+        const table = document.getElementById(button.dataset.compactToggle);
+        if (!table) return;
+        const set = (on) => {
+            table.classList.toggle('is-compact', on);
+            button.setAttribute('aria-pressed', String(on));
+        };
+        try { set(localStorage.getItem('rs-compact') === '1'); } catch { /* storage blocked: default view */ }
+        button.addEventListener('click', () => {
+            const on = button.getAttribute('aria-pressed') !== 'true';
+            set(on);
+            try { localStorage.setItem('rs-compact', on ? '1' : '0'); } catch { /* not remembered */ }
         });
     });
 }
@@ -409,6 +453,9 @@ initRoleFields();
 initPasswordToggles();
 initStrengthMeters();
 initIcInputs();
+initPhoneInputs();
+initAuthSwitch();
+initCompactToggles();
 initNavToggle();
 initPickMaps();
 initAutoSubmit();

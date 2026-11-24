@@ -17,9 +17,10 @@ use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    /** Sign in and sign up share one page; the tab shown follows the address (/login or /register). */
     public function showLogin(): View
     {
-        return view('auth.login');
+        return view('auth.access', ['tab' => 'login']);
     }
 
     /** Sign in with either an email address or a MyKad number. */
@@ -94,7 +95,7 @@ class AuthController extends Controller
 
     public function showRegister(): View
     {
-        return view('auth.register');
+        return view('auth.access', ['tab' => 'register']);
     }
 
     /** Public sign-up. Staff accounts are created by the IT officer, not here. */
@@ -103,13 +104,14 @@ class AuthController extends Controller
         $request->merge([
             'ic_number' => Identity::normaliseIc($request->input('ic_number')),
             'email' => strtolower(trim((string) $request->input('email'))),
+            'phone_number' => Identity::normalisePhone($request->input('phone_number')),
         ]);
 
         $data = $request->validate([
             'full_name' => ['required', 'string', 'min:3', 'max:150', 'regex:'.Identity::NAME_PATTERN],
             'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), 'unique:users.USERS,ic_number'],
             'email' => ['required', 'string', 'max:150', 'email:rfc,dns', Identity::emailDomainRule(), 'unique:users.USERS,email'],
-            'phone_number' => ['required', 'string', 'max:13', 'regex:/^01\d-?\d{3,4}\s?\d{4}$/'],
+            'phone_number' => ['required', 'string', 'max:12', 'regex:'.Identity::PHONE_PATTERN],
             'password' => ['required', 'string', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()],
         ], [
             'full_name.regex' => 'Use letters only in your name. Spaces and . \' / - @ are fine, e.g. Ahmad bin Ali or Rajesh a/l Kumar.',
@@ -118,7 +120,7 @@ class AuthController extends Controller
             'ic_number.unique' => 'An account with this IC number already exists. Sign in instead.',
             'email.email' => 'Enter a real email address. We send a link to it to confirm it is yours.',
             'email.unique' => 'An account with this email already exists. Sign in instead.',
-            'phone_number.regex' => 'Enter a Malaysian mobile number, for example 012-345 6789.',
+            'phone_number.regex' => 'Enter a Malaysian mobile number, for example 012-3456789.',
             'password.max' => 'The password can be at most 72 characters.',
         ]);
 

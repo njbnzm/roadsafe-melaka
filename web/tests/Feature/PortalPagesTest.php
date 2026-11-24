@@ -22,6 +22,15 @@ class PortalPagesTest extends TestCase
         $this->get(route('reports.create'))->assertRedirect(route('login'));
     }
 
+    public function test_sign_in_and_sign_up_share_one_page(): void
+    {
+        foreach ([route('login'), route('register')] as $url) {
+            $this->get($url)->assertOk()->assertSee('data-auth-panel="login"', false)->assertSee('data-auth-panel="register"', false)
+                ->assertSee('placeholder="012-3456789"', false)->assertDontSee('characters');
+        }
+        $this->assertMatchesRegularExpression('/data-auth-tab="register"\s+aria-current="page"/', $this->get(route('register'))->getContent());
+    }
+
     public function test_sign_in_ignores_a_page_the_role_cannot_open(): void
     {
         // A guest clicks "Report an accident", is sent to sign in, then signs in as police.
@@ -45,7 +54,7 @@ class PortalPagesTest extends TestCase
         $this->actingAs($police)->get(route('police.reports.index', ['status' => 'All', 'q' => 'RPT0001']))->assertOk()->assertSee('RPT0001');
         $this->actingAs($police)->get(route('police.reports.show', 'RPT0001'))->assertOk()->assertSee('Outcome');
         $this->actingAs($police)->get(route('police.reports.show', 'RPT9999'))->assertNotFound();
-        $this->actingAs($police)->get(route('it.users'))->assertForbidden();
+        $this->actingAs($police)->get(route('it.audit'))->assertForbidden();
     }
 
     public function test_inspector_dashboard(): void
@@ -56,15 +65,6 @@ class PortalPagesTest extends TestCase
         $this->actingAs($inspector)->get(route('police.dashboard'))->assertForbidden();
     }
 
-    public function test_it_officer_user_list_and_filters(): void
-    {
-        $it = $this->user('hafiz.it@example.com');
-
-        $this->actingAs($it)->get(route('it.users'))->assertOk()->assertSee('USR0001')->assertSee('Traffic Police');
-        $this->actingAs($it)->get(route('it.users', ['role' => User::ROLE_INSPECTOR]))
-            ->assertOk()->assertSee('Kumaran Pillai')->assertDontSee('Aiman Rashid');
-        $this->actingAs($it)->get(route('it.users', ['q' => 'nobody-matches-this']))->assertOk()->assertSee('No accounts match');
-    }
 
     public function test_public_user_sees_own_reports_only(): void
     {

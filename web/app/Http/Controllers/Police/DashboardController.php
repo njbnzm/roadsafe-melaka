@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Police;
 use App\Http\Controllers\Controller;
 use App\Support\Databases;
 use App\Support\People;
-use App\Support\RiskWindow;
+use App\Http\Controllers\HotspotController;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -20,7 +20,7 @@ class DashboardController extends Controller
     public function __invoke(Request $request): View
     {
         $officer = $request->user()->user_id;
-        $window = RiskWindow::fromRequest($request);
+        $window = HotspotController::WINDOW_DAYS;
 
         [$reports, $reportsError] = Databases::attempt('reports', fn ($db) => [
             'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
@@ -61,7 +61,7 @@ class DashboardController extends Controller
         $planners = People::names($patrols->pluck('assigned_by_traffic_police_id'));
 
         return view('police.dashboard', compact(
-            'reports', 'reportsError', 'cases', 'casesError', 'hotspots', 'hotspotsError', 'patrols', 'patrolsError', 'planners', 'window',
+            'reports', 'reportsError', 'cases', 'casesError', 'hotspots', 'hotspotsError', 'patrols', 'patrolsError', 'planners',
         ));
     }
 }

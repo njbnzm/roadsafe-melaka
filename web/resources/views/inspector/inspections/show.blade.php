@@ -123,7 +123,7 @@
 
         <div class="grid content-start gap-6">
             <section class="card overflow-hidden" aria-labelledby="case-heading">
-                <div class="card-head"><h2 id="case-heading">{{ $inspection->case_id ? 'Accident case' : 'Routine check' }}</h2>@if ($inspection->case_id)<span class="source-tag">MySQL and SQL Server</span>@endif</div>
+                <div class="card-head"><h2 id="case-heading">{{ $inspection->case_id ? 'Accident case' : 'Routine check' }}</h2></div>
                 @if (! $inspection->case_id)
                     <p class="p-4 text-sm text-rs-muted">Not linked to an accident case.</p>
                 @elseif ($caseError)

@@ -34,11 +34,11 @@
 
     {{-- The accident itself, first and large: where it happened and what the public reported (SQL Server). --}}
     <section class="card mb-6 overflow-hidden" aria-labelledby="origin-heading">
-        <div class="card-head"><h2 id="origin-heading">The accident</h2><span class="source-tag">Report from SQL Server</span></div>
+        <div class="card-head"><h2 id="origin-heading">The accident</h2></div>
         @if ($originError)
             <x-db-error :message="$originError" />
         @elseif (! $origin)
-            <p class="p-4 text-sm text-rs-muted">The original report for this case was not found in the Accident Report database.</p>
+            <p class="p-4 text-sm text-rs-muted">The original report for this case could not be found.</p>
         @else
             <div class="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
                 <div data-point-map data-lat="{{ $origin->latitude }}" data-lng="{{ $origin->longitude }}" class="h-80 lg:h-96" role="region"
@@ -61,7 +61,7 @@
             {{-- Investigation log and statements together: findings and what people said sit side by side. --}}
             <section class="card" aria-labelledby="log-heading">
                 <div class="card-head">
-                    <h2 id="log-heading">Investigation log and statements</h2>
+                    
                     <span class="source-tag">{{ $logs->count() }} {{ Str::plural('entry', $logs->count()) }} · {{ $statements->count() }} {{ Str::plural('statement', $statements->count()) }}</span>
                 </div>
                 <div class="grid divide-y divide-rs-line lg:grid-cols-2 lg:divide-x lg:divide-y-0">
@@ -234,7 +234,7 @@
 
             {{-- Road inspection, from PostgreSQL on Windows --}}
             <section class="card" aria-labelledby="inspections-heading">
-                <div class="card-head"><h2 id="inspections-heading">Road inspection</h2><span class="source-tag">PostgreSQL</span></div>
+                <div class="card-head"><h2 id="inspections-heading">Road inspection</h2></div>
                 @if ($inspectionsError)
                     <x-db-error :message="$inspectionsError" />
                 @else
@@ -268,7 +268,7 @@
 
             {{-- Traffic violations, from PostgreSQL on the Ubuntu VM --}}
             <section class="card" aria-labelledby="violations-heading">
-                <div class="card-head"><h2 id="violations-heading">Traffic violations</h2><span class="source-tag">PostgreSQL, Ubuntu VM</span></div>
+                <div class="card-head"><h2 id="violations-heading">Traffic violations</h2></div>
                 @if ($violationsError)
                     <x-db-error :message="$violationsError" />
                 @else

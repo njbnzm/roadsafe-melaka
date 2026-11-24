@@ -41,7 +41,7 @@ Then do the part for your module.
 Each database owner runs three files from their module's folder, in order:
 1. `01_schema.sql` creates the tables. Re-running it wipes the module back to empty.
 2. `02_dummy_data.sql` loads the test data.
-3. `03_procedures.sql` adds the procedures for the IT officer's System overview.
+3. `03_procedures.sql` adds the stored procedures and functions for each module.
 
 **If you loaded an older version before, run all three again.** The tables have changed.
 
@@ -229,7 +229,7 @@ Only if you'll change pages or code for your module. To demo, the browser is eno
 3. **Fill in `web/.env`** with the details each owner sent: the five `*_DB_HOST`, `*_DB_DATABASE`, `*_DB_USERNAME` and `*_DB_PASSWORD` groups.
    - **Delete the `REPORTS_DB_DRIVER=mysql` line** if it's there. It was only for testing without SQL Server.
    - Set `APP_URL=http://YOUR_ZT_IP:8000`.
-4. **Check each connection.** Open the site as the IT officer; the **System overview** page calls a procedure in each database. Any database that shows "not reachable" points back to that owner's Part B steps.
+4. **Check each connection.** Sign in as the IT officer, open **Database maintenance** and press **Run backup now**. The message lists any database it could not include; that one points back to its owner's Part B steps.
 5. **Run the AI model** once the data is in:
    ```bash
    ai/.venv/Scripts/python ai/predict_hotspots.py
@@ -246,6 +246,11 @@ Only if you'll change pages or code for your module. To demo, the browser is eno
    php artisan serve --host=0.0.0.0 --port=8000
    ```
    Share `http://YOUR_ZT_IP:8000` with the team. Their sign-in accounts are in `database/README.md`.
+7. **Turn on the daily backup** (12:00 AM) by leaving this running in a second terminal, also inside `web`:
+   ```bash
+   php artisan schedule:work
+   ```
+   The Database maintenance page shows "Auto-schedule: Active" once the first automatic backup has run.
 
 ---
 
@@ -253,6 +258,6 @@ Only if you'll change pages or code for your module. To demo, the browser is eno
 - [ ] Everyone's laptop and the Ubuntu VM are on, with ZeroTier connected.
 - [ ] SQL Server and both PostgreSQL services are running.
 - [ ] Najib's public IP at the venue is added in Exabytes Remote MySQL.
-- [ ] IT officer → System overview shows all five databases reachable.
+- [ ] IT officer → Database maintenance → Run backup now includes all five databases.
 - [ ] `ai/predict_hotspots.py` has run, so the hotspot map has zones.
 - [ ] Walk through it once: public report → police verify → case → refer to inspection → hazard and maintenance request → patrol and violation → hotspot map.

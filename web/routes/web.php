@@ -7,7 +7,6 @@ use App\Http\Controllers\Inspector\DashboardController as InspectorDashboard;
 use App\Http\Controllers\Inspector\InspectionController as Inspections;
 use App\Http\Controllers\It\BackupController;
 use App\Http\Controllers\It\SystemController;
-use App\Http\Controllers\It\UserController;
 use App\Http\Controllers\Police\CaseController as PoliceCases;
 use App\Http\Controllers\Police\DashboardController as PoliceDashboard;
 use App\Http\Controllers\Police\PatrolController as PolicePatrols;
@@ -109,20 +108,13 @@ Route::middleware(['auth', 'role:inspector'])->prefix('inspector')->name('inspec
     Route::patch('/repairs/{action}', [Inspections::class, 'updateAction'])->name('actions.update');
 });
 
-// IT officer (DFD 1.0)
+// IT officer (DFD 1.0): audit trail and database maintenance
 Route::middleware(['auth', 'role:it'])->prefix('it')->name('it.')->group(function () {
-    Route::get('/', [SystemController::class, 'overview'])->name('overview');
-    Route::get('/audit', [SystemController::class, 'audit'])->name('audit');
-    Route::get('/backups', [BackupController::class, 'index'])->name('backups');
-    Route::post('/backups', [BackupController::class, 'store'])->name('backups.store');
-    Route::get('/backups/{file}', [BackupController::class, 'download'])->name('backups.download');
-    Route::post('/backups/{file}/restore', [BackupController::class, 'restore'])->name('backups.restore');
-    Route::delete('/backups/{file}', [BackupController::class, 'destroy'])->name('backups.destroy');
-    Route::get('/users', [UserController::class, 'index'])->name('users');
-    Route::get('/users/new', [UserController::class, 'create'])->name('users.create');
-    Route::post('/users', [UserController::class, 'store'])->name('users.store');
-    Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
-    Route::patch('/users/{user}', [UserController::class, 'update'])->name('users.update');
-    Route::post('/users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status');
-    Route::post('/users/{user}/password', [UserController::class, 'resetPassword'])->name('users.password');
+    Route::get('/', [SystemController::class, 'audit'])->name('audit');
+    Route::get('/audit/export', [SystemController::class, 'export'])->name('audit.export');
+    Route::get('/maintenance', [BackupController::class, 'index'])->name('backups');
+    Route::post('/maintenance/backups', [BackupController::class, 'store'])->name('backups.store');
+    Route::post('/maintenance/restore', [BackupController::class, 'restore'])->name('backups.restore');
+    Route::get('/maintenance/backups/{file}', [BackupController::class, 'download'])->name('backups.download');
+    Route::delete('/maintenance/backups/{file}', [BackupController::class, 'destroy'])->name('backups.destroy');
 });

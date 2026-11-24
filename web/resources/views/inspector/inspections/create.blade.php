@@ -1,5 +1,5 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Schedule an inspection" heading="Schedule a road inspection" subheading="Saved to the Road Inspection database (PostgreSQL).">
+<x-layouts.portal title="Schedule an inspection" heading="Schedule a road inspection" subheading="Pick a road, a date and who carries it out.">
     <p class="-mt-3 mb-5"><a href="{{ route('inspector.inspections.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
         <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to inspections</a></p>
 
@@ -29,7 +29,7 @@
                                 @selected(old('case_id', $selectedCase) === $c->case_id)>{{ $c->case_id }}: {{ $c->case_name }}</option>
                     @endforeach
                 </select>
-                <p class="field-help">Open cases only, from the Case database. Choosing one fills in the area below.</p>
+                <p class="field-help">Open cases only. Choosing one fills in the area below.</p>
                 @error('case_id') <p id="case_id-error" class="field-error">{{ $message }}</p> @enderror
             </div>
             <div class="field">
@@ -63,7 +63,7 @@
 
         {{-- Cases still waiting for an inspection: the work the DFD sends from case management to road inspection. --}}
         <section class="card self-start" aria-labelledby="waiting-heading">
-            <div class="card-head"><h2 id="waiting-heading">Open cases with no inspection</h2><span class="source-tag">Case DB, MySQL</span></div>
+            <div class="card-head"><h2 id="waiting-heading">Open cases with no inspection</h2></div>
             @if ($casesError)
                 <x-db-error :message="$casesError" />
             @elseif ($uncovered->isEmpty())

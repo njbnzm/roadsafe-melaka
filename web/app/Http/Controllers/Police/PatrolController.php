@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Police;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\HotspotController;
 use App\Http\Controllers\ReportController as PublicReports;
 use App\Models\User;
 use App\Support\Databases;
@@ -68,8 +69,8 @@ class PatrolController extends Controller
         // Patrols are planned a week ahead, so this uses the 7-day prediction;
         // otherwise the roads with the most verified accidents in the last 180 days.
         [$predicted] = Databases::attempt('cases', fn ($db) => $db->table('HOTSPOT_PREDICTION')
-            ->where('window_days', 7)
-            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->where('window_days', 7)->max('generated_at'))
+            ->where('window_days', HotspotController::WINDOW_DAYS)
+            ->where('generated_at', $db->table('HOTSPOT_PREDICTION')->where('window_days', HotspotController::WINDOW_DAYS)->max('generated_at'))
             ->orderByDesc('risk_score')->limit(5)
             ->get(['zone_label as label', 'centre_latitude as lat', 'centre_longitude as lng', 'risk_level', 'risk_score']), collect());
 

@@ -10,7 +10,6 @@
                 <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $reports['pending'] }}</p>
                 <p class="text-sm text-rs-muted">{{ $reports['today'] }} sent today</p>
             @endif
-            <p class="source-tag mt-2">SQL Server</p>
         </div>
         <div class="card p-4">
             <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">My open cases
@@ -22,7 +21,6 @@
                 <p class="text-sm text-rs-muted">{{ $cases['awaitingEvidence'] }} waiting for evidence ·
                     <a href="{{ route('police.cases.index') }}" class="font-semibold text-rs-blue underline">view</a></p>
             @endif
-            <p class="source-tag mt-2">MySQL, Exabytes</p>
         </div>
         <div class="card p-4">
             <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">Patrols, next 14 days
@@ -33,7 +31,6 @@
                 <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $patrols->count() }}</p>
                 <p class="text-sm text-rs-muted">{{ $patrols->where('status', 'Ongoing')->count() }} under way now</p>
             @endif
-            <p class="source-tag mt-2">PostgreSQL, Ubuntu VM</p>
         </div>
         <div class="card p-4">
             <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">High-risk zones
@@ -47,7 +44,6 @@
                 <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $hotspots->whereIn('risk_level', ['High', 'Critical'])->count() }}</p>
                 <p class="text-sm text-rs-muted">From the AI recurrence model</p>
             @endif
-            <p class="source-tag mt-2">MySQL, Exabytes</p>
         </div>
     </section>
 
@@ -86,12 +82,11 @@
 
         <div class="grid content-start gap-6">
             <section class="card" aria-labelledby="risk-heading">
-                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map', ['window' => $window]) }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
-                <x-risk-window :action="route('police.dashboard')" :window="$window" class="border-b border-rs-line px-4 py-3" />
+                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map') }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
                 @if ($hotspotsError)
                     <x-db-error :message="$hotspotsError" />
                 @elseif ($hotspots->isEmpty())
-                    <p class="p-4 text-sm text-rs-muted">The AI model writes its results to the Case database. Once it runs,
+                    <p class="p-4 text-sm text-rs-muted">The prediction has not run yet. Once it does,
                         the roads most likely to see another accident are listed here.</p>
                 @else
                     <ul class="px-4 pb-3">

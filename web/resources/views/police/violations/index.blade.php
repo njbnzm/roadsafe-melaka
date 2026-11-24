@@ -1,5 +1,5 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Violations" heading="Traffic violations" subheading="From patrols and accident cases, stored in the Traffic Enforcement database (PostgreSQL, Ubuntu VM).">
+<x-layouts.portal title="Violations" heading="Traffic violations" subheading="Offences recorded on patrols and in accident cases.">
     <form method="GET" action="{{ route('police.violations.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
         <div class="field min-w-48">
             <label for="type">Offence</label>

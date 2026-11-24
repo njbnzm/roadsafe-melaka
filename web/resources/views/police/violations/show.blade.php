@@ -71,7 +71,7 @@
 
             @if ($violation->case_id || $violation->identity_id)
                 <section class="card p-4" aria-labelledby="case-heading">
-                    <div class="flex items-center justify-between gap-2"><h2 id="case-heading" class="font-semibold">Accident case</h2><span class="source-tag">Case DB, MySQL</span></div>
+                    <div class="flex items-center justify-between gap-2"><h2 id="case-heading" class="font-semibold">Accident case</h2></div>
                     @if ($offenderError)
                         <p class="mt-2 text-sm text-rs-red">{{ $offenderError }} Case {{ $violation->case_id }}.</p>
                     @else

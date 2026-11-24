@@ -7,7 +7,7 @@
     };
 @endphp
 <x-layouts.portal title="Maintenance" heading="Maintenance requests"
-                  subheading="Repairs sent to agencies, overdue and most severe first. Critical hazards must be made safe within 24 hours. From the Road Inspection database (PostgreSQL).">
+                  subheading="Repairs sent to agencies, overdue and most severe first. Critical hazards must be made safe within 24 hours.">
     <form method="GET" action="{{ route('inspector.actions') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4">
         <div class="field min-w-44">
             <label for="status">Status</label>

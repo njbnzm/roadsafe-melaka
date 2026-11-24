@@ -19,16 +19,16 @@ use PDOException;
 class Databases
 {
     public const LABELS = [
-        'users' => 'User Management (MySQL, Exabytes)',
-        'reports' => 'Accident Report (SQL Server)',
-        'cases' => 'Accident Case (MySQL, Exabytes)',
-        'inspections' => 'Road Inspection (PostgreSQL)',
-        'enforcement' => 'Traffic Enforcement (PostgreSQL, Ubuntu)',
+        'users' => 'Accounts',
+        'reports' => 'Accident reports',
+        'cases' => 'Accident cases',
+        'inspections' => 'Road inspections',
+        'enforcement' => 'Traffic enforcement',
     ];
 
     public static function label(?string $connection): string
     {
-        return self::LABELS[$connection] ?? ($connection ?: 'a database');
+        return self::LABELS[$connection] ?? ($connection ?: 'This data');
     }
 
     /**
@@ -42,11 +42,7 @@ class Databases
         } catch (QueryException|PDOException $e) {
             Log::warning("RoadSafe: {$connection} query failed", ['error' => $e->getMessage()]);
 
-            $offline = $e instanceof PDOException || self::isConnectionError($e);
-
-            return [$fallback, self::label($connection).($offline
-                ? ' is not reachable right now.'
-                : ' answered, but this data could not be read. The table may be missing or out of date; see the log.')];
+            return [$fallback, self::label($connection)." can't be loaded right now."];
         }
     }
 

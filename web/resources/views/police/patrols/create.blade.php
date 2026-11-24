@@ -1,4 +1,4 @@
-<x-layouts.portal title="Plan an activity" heading="Plan a patrol, roadblock or speed trap" subheading="Saved to the Traffic Enforcement database (PostgreSQL, Ubuntu VM).">
+<x-layouts.portal title="Plan an activity" heading="Plan a patrol, roadblock or speed trap" subheading="Choose where and when, and who is on duty.">
     <p class="-mt-3 mb-5"><a href="{{ route('police.patrols.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
         <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to patrols</a></p>
 
@@ -86,7 +86,7 @@
             <section class="card" aria-labelledby="spots-heading">
                 <div class="card-head">
                     <h2 id="spots-heading">{{ $predicted->isNotEmpty() ? 'Highest predicted risk' : 'Most accidents, last 180 days' }}</h2>
-                    <span class="source-tag">{{ $predicted->isNotEmpty() ? 'AI model, MySQL' : 'SQL Server' }}</span>
+                    
                 </div>
                 @php($spots = $predicted->isNotEmpty() ? $predicted : $busiest)
                 @if ($busiestError && $spots->isEmpty())

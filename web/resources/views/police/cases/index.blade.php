@@ -1,5 +1,5 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Cases" heading="My cases" subheading="Cases assigned to you, from the Case database (MySQL, Exabytes).">
+<x-layouts.portal title="Cases" heading="My cases" subheading="Cases assigned to you.">
     <form method="GET" action="{{ route('police.cases.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
         <div class="field min-w-48">
             <label for="status">Status</label>

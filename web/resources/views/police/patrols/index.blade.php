@@ -1,5 +1,5 @@
 @php use Illuminate\Support\Carbon; @endphp
-<x-layouts.portal title="Patrols" heading="Patrols and roadblocks" subheading="Enforcement activities, stored in the Traffic Enforcement database (PostgreSQL, Ubuntu VM).">
+<x-layouts.portal title="Patrols" heading="Patrols and roadblocks" subheading="Planned, ongoing and finished enforcement activities.">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap gap-2" role="group" aria-label="Which activities">
             @foreach (['upcoming' => 'Planned and ongoing', 'past' => 'Completed and cancelled', 'all' => 'All'] as $value => $label)
