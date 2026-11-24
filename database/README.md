@@ -6,9 +6,9 @@ Five databases, one per module. Each member runs three files in their own databa
 2. `02_dummy_data.sql` fills them with test data.
 3. `03_procedures.sql` adds the stored procedures (MySQL, SQL Server) or functions (PostgreSQL) for that module.
 
-**After pulling the November 2026 update, every member runs all three files again**: the tables gained new columns (IC numbers, inspection times, repair deadlines, the audit trail).
+**After pulling the November 2026 update, every member runs all three files again**: the tables gained new columns and the audit trail.
 
-**After pulling the 25 November update, the Case and Enforcement owners run all three files again, in that order.** `TRAFFIC_VIOLATION` now matches the ERD (no offender name, IC or plate columns; `identity_id` is required). Someone stopped on patrol is added to `INVOLVED_PERSON`, with their vehicle in `INVOLVED_VEHICLE`, both with `case_id` left empty because they were not in an accident. The User Management `02_dummy_data.sql` also changed slightly (sample audit entries), so re-running it is optional; the other two modules are unchanged.
+**After pulling the 25 November update, every member runs all three files again**, in this order: User, Report, Case, Inspection, Enforcement. User IDs are now IC numbers (e.g. `900101-04-5123`) in every database, so all five dummy data files changed. `USERS` no longer has `ic_number` or `email_verified_at`; `INSPECTION_SCHEDULE` no longer has the request note, requester or start and finish times; `HAZARD_RECORD.location_description` is now `description`; `CORRECTIVE_ACTION` no longer has the crew size, start time or deadline. `TRAFFIC_VIOLATION` now matches the ERD (no offender name, IC or plate columns; `identity_id` is required). Someone stopped on patrol is added to `INVOLVED_PERSON`, with their vehicle in `INVOLVED_VEHICLE`, both with `case_id` left empty because they were not in an accident.
 
 | Module | Folder | DBMS | Runs on | Database name |
 |---|---|---|---|---|
@@ -66,28 +66,28 @@ If `createdb` says the database already exists, that is fine; go on to the next 
 ## Test accounts
 
 All dummy accounts share the password `RoadSafe#2026`. They exist only in the dummy data; delete or change them before any real use.
-You can sign in with the email or with the account's IC number (shown on the IT officer's Users page).
+You can sign in with the email or with the IC number. A user's IC number is also their user ID in every database.
 
-| Email | Role |
-|---|---|
-| `hafiz.it@example.com` | IT Officer |
-| `aiman.police@example.com` | Traffic Police (Inspector, plans patrols) |
-| `farah.police@example.com` | Traffic Police |
-| `daniel.police@example.com` | Traffic Police |
-| `aisyah.police@example.com` | Traffic Police |
-| `kumaran.inspector@example.com` | Road Inspector |
-| `huda.inspector@example.com` | Road Inspector |
+| Email | IC number (user ID) | Role |
+|---|---|---|
+| `hafiz.it@example.com` | `690801-04-9636` | IT Officer |
+| `aiman.police@example.com` | `860209-04-2189` | Traffic Police (Inspector, plans patrols) |
+| `farah.police@example.com` | `011111-04-7499` | Traffic Police |
+| `daniel.police@example.com` | `830822-04-4657` | Traffic Police |
+| `aisyah.police@example.com` | `830512-04-6909` | Traffic Police |
+| `kumaran.inspector@example.com` | `730606-04-3638` | Road Inspector |
+| `huda.inspector@example.com` | `741019-04-1173` | Road Inspector |
 
 Public accounts:
 
-| Email | Status |
-|---|---|
-| `nurul.ain@example.com` | Active |
-| `lim.weijie@example.com` | Active |
-| `deepa.m@example.com` | Active |
-| `ahmad.faiz@example.com` | Active |
-| `tan.meiling@example.com` | Active |
-| `kavitha.s@example.com` | Suspended, to show the blocked sign-in message |
+| Email | IC number (user ID) | Status |
+|---|---|---|
+| `nurul.ain@example.com` | `900328-04-1455` | Active |
+| `lim.weijie@example.com` | `940405-04-7613` | Active |
+| `deepa.m@example.com` | `700102-04-6967` | Active |
+| `ahmad.faiz@example.com` | `030828-04-9417` | Active |
+| `tan.meiling@example.com` | `790729-04-8941` | Active |
+| `kavitha.s@example.com` | `690310-04-2985` | Suspended, to show the blocked sign-in message |
 
 ## Column conventions
 
@@ -95,7 +95,8 @@ All five databases follow the same rules, so a value looks the same wherever it 
 
 | Kind of column | Type | Example |
 |---|---|---|
-| Every ID (primary and foreign keys) | `VARCHAR(20)`, a 3-letter prefix plus 4 digits | `USR0001`, `RPT0042`, `CAS0007` |
+| Every ID (primary and foreign keys) | `VARCHAR(20)`, a 3-letter prefix plus 4 digits | `RPT0042`, `CAS0007` |
+| `user_id` and every column that stores one (`officer_id`, `inspector_id`, ...) | `VARCHAR(20)`, the person's MyKad (IC) number with dashes | `900101-04-5123` |
 | `identity_id` (involved person) | `VARCHAR(30)`, long enough for an IC or passport number later | `PER0105` |
 | Names, statuses, types | `VARCHAR(40)` to `VARCHAR(200)` | `Pending`, `Speed trap` |
 | Descriptions, file paths | `VARCHAR(500)` | `evidence/CAS0007/EVD0013.jpg` |
@@ -111,7 +112,7 @@ The database no longer counts IDs up by itself. The website works out the next I
 
 | Prefix | Table | Prefix | Table |
 |---|---|---|---|
-| `USR` | USERS | `ROL` | ROLE |
+| (IC number) | USERS | `ROL` | ROLE |
 | `ORG` | ORGANIZATION | `RPT` | ACCIDENT_REPORT |
 | `VER` | ACCIDENT_VERIFY | `LOC` | ACCIDENT_LOCATION |
 | `CAS` | ACCIDENT_CASE | `ASG` | CASE_ASSIGNMENT |

@@ -8,6 +8,7 @@ use App\Support\Audit;
 use App\Support\Databases;
 use App\Support\NextId;
 use App\Support\People;
+use App\Support\Referrals;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,6 +148,7 @@ class CaseController extends Controller
         [$violationTypes] = Databases::attempt('enforcement', fn ($e) => $e->table('violation_type')
             ->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'), collect());
 
+        Referrals::attach($inspections);
         $names = People::names(collect()
             ->merge($assignments->pluck('officer_id'))->merge($logs->pluck('officer_id'))
             ->merge($evidence->pluck('officer_id'))->merge($statements->pluck('officer_id'))
@@ -275,7 +277,8 @@ class CaseController extends Controller
 
     /**
      * Refers the case to road inspectors (DFD: Accident Hotspot Data to 4.0 Road Inspection).
-     * Writes a request to the Inspection database (PostgreSQL) and a note to this case's investigation log (MySQL).
+     * Writes a request to the Inspection database, and the reason to this case's investigation log,
+     * where the inspectors read it (see App\Support\Referrals).
      */
     public function referToInspection(Request $request, string $caseId): RedirectResponse
     {
@@ -297,7 +300,7 @@ class CaseController extends Controller
             return back()->with('error', "This case already has an open road inspection ({$open}).");
         }
 
-        $scheduleId = $inspections->transaction(function ($db) use ($caseId, $data, $request) {
+        $scheduleId = $inspections->transaction(function ($db) use ($caseId, $data) {
             $id = NextId::for($db, 'inspection_schedule', 'schedule_id', 'SCH');
             $db->table('inspection_schedule')->insert([
                 'schedule_id' => $id,
@@ -306,8 +309,6 @@ class CaseController extends Controller
                 'status' => 'Requested',
                 'case_id' => $caseId,
                 'inspector_id' => null,
-                'request_note' => $data['request_note'],
-                'requested_by' => $request->user()->user_id,
             ]);
 
             return $id;
@@ -316,7 +317,7 @@ class CaseController extends Controller
         $cases->transaction(function () use ($cases, $case, $data, $scheduleId, $request) {
             $cases->table('INVESTIGATION_LOG')->insert([
                 'log_id' => NextId::for($cases, 'INVESTIGATION_LOG', 'log_id', 'LOG'),
-                'findings' => "Referred to road inspection ({$scheduleId}): {$data['request_note']}",
+                'findings' => Referrals::findings($scheduleId, $data['request_note']),
                 'log_date' => now(),
                 'case_id' => $case->case_id,
                 'officer_id' => $request->user()->user_id,

@@ -27,7 +27,7 @@ class EnforcementTest extends TestCase
             'start_time' => now()->addDay()->setTime(16, 0)->format('Y-m-d\TH:i'),
             'end_time' => now()->addDay()->setTime(19, 0)->format('Y-m-d\TH:i'),
             'latitude' => 2.2668, 'longitude' => 102.2797,
-            'leader' => 'USR0002', 'crew' => ['USR0003', 'USR0004'],
+            'leader' => $this->uid('aiman.police'), 'crew' => [$this->uid('farah.police'), $this->uid('daniel.police')],
         ])->assertSessionHasNoErrors();
 
         return DB::connection('enforcement')->table('enforcement_activity')->max('activity_id');
@@ -45,7 +45,7 @@ class EnforcementTest extends TestCase
 
         $id = $this->planPatrol();
         $crew = $db->table('enforcement_assignment')->where('activity_id', $id)->pluck('role', 'traffic_police_id');
-        $this->assertSame('Team leader', $crew['USR0002']);
+        $this->assertSame('Team leader', $crew[$this->uid('aiman.police')]);
         $this->assertCount(3, $crew);
 
         // Violations cannot be recorded until the activity has started.
@@ -61,22 +61,23 @@ class EnforcementTest extends TestCase
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Ongoing'])->assertSessionHas('success');
 
         // The person stopped must be named; a driver needs a plate, and a plate new to RoadSafe needs the vehicle details.
+        $plate = 'ZZT '.random_int(1000, 9999);   // a plate the dummy data never uses, new on every run
         $stop = ['violation_type_id' => 'VLT0001', 'violation_date' => now()->subMinutes(10)->format('Y-m-d\TH:i'), 'description' => '92 km/h in a 60 zone'];
         $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['person_role' => 'Driver'])
             ->assertSessionHasErrors(['offender_name', 'vehicle_plate'], null, 'violation');
-        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['offender_name' => 'Ali bin Abu', 'person_role' => 'Driver', 'vehicle_plate' => 'zzt 4821'])
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['offender_name' => 'Ali bin Abu', 'person_role' => 'Driver', 'vehicle_plate' => strtolower($plate)])
             ->assertSessionHasErrors(['vehicle_model', 'vehicle_type_id'], null, 'violation');
         $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + [
             'offender_name' => 'Ali bin Abu', 'person_role' => 'Driver', 'contact_info' => '0123456789',
-            'vehicle_plate' => 'zzt 4821', 'vehicle_model' => 'Perodua Myvi', 'vehicle_type_id' => 'VTY0001',
+            'vehicle_plate' => strtolower($plate), 'vehicle_model' => 'Perodua Myvi', 'vehicle_type_id' => 'VTY0001',
         ])->assertSessionHasNoErrors();
 
         // The offender is a new person in the Case database with no case, and the violation points at them.
         $violation = $db->table('traffic_violation')->where('activity_id', $id)->first();
         $cases = DB::connection('cases');
         $person = $cases->table('INVOLVED_PERSON')->where('identity_id', $violation->identity_id)->first();
-        $this->assertSame(['Ali bin Abu', '012-3456789', 'ZZT 4821', null], [$person->full_name, $person->contact_info, $person->vehicle_plate_number_id, $person->case_id]);
-        $this->assertSame('Perodua Myvi', $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', 'ZZT 4821')->whereNull('case_id')->value('vehicle_model'));
+        $this->assertSame(['Ali bin Abu', '012-3456789', $plate, null], [$person->full_name, $person->contact_info, $person->vehicle_plate_number_id, $person->case_id]);
+        $this->assertSame('Perodua Myvi', $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $plate)->whereNull('case_id')->value('vehicle_model'));
         $violationId = $violation->violation_id;
 
         $this->actingAs($police)->post(route('police.violations.evidence', $violationId), [
@@ -89,7 +90,7 @@ class EnforcementTest extends TestCase
         $this->assertSame('Referred to court', $db->table('enforcement_outcome')->where('violation_id', $violationId)->value('outcome_type'));
 
         $this->actingAs($police)->get(route('police.violations.show', $violationId))->assertOk()
-            ->assertSee('Speed camera reading')->assertSee('Ali bin Abu')->assertSee('ZZT 4821')->assertDontSee('Update status');
+            ->assertSee('Speed camera reading')->assertSee('Ali bin Abu')->assertSee($plate)->assertDontSee('Update status');
         $this->actingAs($police)->get(route('police.patrols.show', $id))->assertOk()->assertSee($violationId);
 
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Completed'])->assertSessionHas('success');
@@ -101,14 +102,14 @@ class EnforcementTest extends TestCase
         $this->actingAs($police)->post(route('police.patrols.store'), [
             'activity_type' => 'Patrol', 'road' => 'Lebuh AMJ',
             'start_time' => now()->addDays(2)->format('Y-m-d\TH:i'), 'end_time' => now()->addDays(2)->addHours(3)->format('Y-m-d\TH:i'),
-            'latitude' => 2.2453, 'longitude' => 102.2556, 'leader' => 'USR0006',
+            'latitude' => 2.2453, 'longitude' => 102.2556, 'leader' => $this->uid('kumaran.inspector'),
         ])->assertSessionHasErrors('crew');
 
         $id = $this->planPatrol();
         $db = DB::connection('enforcement');
 
         // Removing the leader promotes someone else.
-        $this->actingAs($police)->delete(route('police.patrols.crew.remove', [$id, 'USR0002']))->assertSessionHas('success');
+        $this->actingAs($police)->delete(route('police.patrols.crew.remove', [$id, $this->uid('aiman.police')]))->assertSessionHas('success');
         $this->assertSame(1, $db->table('enforcement_assignment')->where('activity_id', $id)->where('role', 'Team leader')->count());
     }
 
@@ -118,7 +119,7 @@ class EnforcementTest extends TestCase
         // A case aiman is working on, with a person and their vehicle.
         $case = DB::connection('cases')->table('INVOLVED_PERSON as p')
             ->join('CASE_ASSIGNMENT as a', 'a.case_id', '=', 'p.case_id')
-            ->where('a.officer_id', 'USR0002')->where('a.assignment_status', 'Active')
+            ->where('a.officer_id', $this->uid('aiman.police'))->where('a.assignment_status', 'Active')
             ->select('p.case_id', 'p.identity_id', 'p.full_name', 'p.vehicle_plate_number_id')->first();
         $other = DB::connection('cases')->table('INVOLVED_PERSON')->where('case_id', '<>', $case->case_id)->value('identity_id');
 

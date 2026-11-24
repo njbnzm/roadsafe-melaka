@@ -27,16 +27,9 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-// Email verification: the link in the email proves the address is real and belongs to the person signing up.
-Route::middleware('auth')->group(function () {
-    Route::get('/email/verify', [AuthController::class, 'verifyNotice'])->name('verification.notice');
-    Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->middleware('signed')->name('verification.verify');
-    Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
-        ->middleware('throttle:3,1')->name('verification.send');
-});
 
-// General public: report accidents and follow them (DFD 2.0). Reporting needs a confirmed email.
-Route::middleware(['auth', 'verified', 'role:public'])->group(function () {
+// General public: report accidents and follow them (DFD 2.0).
+Route::middleware(['auth', 'role:public'])->group(function () {
     Route::get('/reports/new', [ReportController::class, 'create'])->name('reports.create');
     Route::post('/reports', [ReportController::class, 'store'])->name('reports.store');
     Route::get('/my-reports', [ReportController::class, 'mine'])->name('reports.mine');

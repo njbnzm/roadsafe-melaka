@@ -91,9 +91,9 @@ class CaseManagementTest extends TestCase
         ])->assertSessionHasErrors('file', null, 'evidence');
 
         // Add an assisting officer, who must be a police user in the User database.
-        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => ['USR0006']])
+        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => [$this->uid('kumaran.inspector')]])
             ->assertSessionHasErrors('officer_ids', null, 'officer');
-        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => ['USR0004', 'USR0005']])
+        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => [$this->uid('daniel.police'), $this->uid('aisyah.police')]])
             ->assertSessionHas('success');
 
         // Refer the case to road inspectors: a request in PostgreSQL and a note in the case log.
@@ -125,12 +125,15 @@ class CaseManagementTest extends TestCase
         $police = $this->police('farah.police@example.com');
 
         // Officers see only the cases assigned to them.
+        $active = DB::connection('cases')->table('CASE_ASSIGNMENT')->where('assignment_status', 'Active');
+        $mine = (clone $active)->where('officer_id', $this->uid('farah.police'))->value('case_id');
+        $other = (clone $active)->whereNotIn('case_id', (clone $active)->where('officer_id', $this->uid('farah.police'))->pluck('case_id'))->value('case_id');
         $this->actingAs($police)->get(route('police.cases.index', ['status' => 'all']))->assertOk()
-            ->assertSee('My cases')->assertSee('CAS0030')->assertDontSee('CAS0001')->assertDontSee('All cases');
-        $this->actingAs($police)->get(route('police.cases.show', 'CAS0030'))->assertOk();
-        // CAS0001 belongs to another officer: farah cannot open it or write to it.
-        $this->actingAs($police)->get(route('police.cases.show', 'CAS0001'))->assertForbidden();
-        $this->actingAs($police)->post(route('police.cases.logs', 'CAS0001'), ['findings' => 'Should not be allowed here.'])->assertForbidden();
+            ->assertSee('My cases')->assertSee($mine)->assertDontSee($other.'<')->assertDontSee('All cases');
+        $this->actingAs($police)->get(route('police.cases.show', $mine))->assertOk();
+        // The other case belongs to another officer: farah cannot open it or write to it.
+        $this->actingAs($police)->get(route('police.cases.show', $other))->assertForbidden();
+        $this->actingAs($police)->post(route('police.cases.logs', $other), ['findings' => 'Should not be allowed here.'])->assertForbidden();
         $this->actingAs($police)->get(route('police.cases.show', 'CAS9999'))->assertNotFound();
     }
 

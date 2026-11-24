@@ -54,12 +54,12 @@ class ItSystemTest extends TestCase
         $this->actingAs($it)->get(route('it.backups'))->assertOk()->assertSee($file)->assertSee('Manual');
 
         // Change the data, then put the backup back.
-        $db->table('hazard_record')->where('hazard_id', $db->table('hazard_record')->max('hazard_id'))->update(['location_description' => 'CHANGED BY TEST']);
+        $db->table('hazard_record')->where('hazard_id', $db->table('hazard_record')->max('hazard_id'))->update(['description' => 'CHANGED BY TEST']);
         $this->actingAs($it)->post(route('it.backups.restore'), ['file' => $file])->assertSessionHasErrors('confirm');
         $this->actingAs($it)->post(route('it.backups.restore'), ['file' => $file, 'confirm' => '1'])->assertSessionHas('success');
 
         $this->assertSame($before, $db->table('hazard_record')->count());
-        $this->assertFalse($db->table('hazard_record')->where('location_description', 'CHANGED BY TEST')->exists());
+        $this->assertFalse($db->table('hazard_record')->where('description', 'CHANGED BY TEST')->exists());
         $this->assertTrue(DB::connection('users')->table('AUDIT_LOG')->where('action', 'Restore backup')->where('record_id', $file)->exists());
 
         // Only backup file names are served.

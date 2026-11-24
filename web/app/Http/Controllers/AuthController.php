@@ -5,9 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\Identity;
-use App\Support\NextId;
-use Illuminate\Auth\Events\Registered;
-use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -33,14 +30,14 @@ class AuthController extends Controller
 
         $login = trim($data['login']);
         $ic = Identity::normaliseIc($login);
-        $field = preg_match(Identity::IC_PATTERN, $ic) ? 'ic_number' : (str_contains($login, '@') ? 'email' : null);
+        $field = preg_match(Identity::IC_PATTERN, $ic) ? 'user_id' : (str_contains($login, '@') ? 'email' : null);
 
         if (! $field) {
             return back()->withInput($request->only('login', 'remember'))
                 ->withErrors(['login' => 'Enter an email address, or a 12-digit IC number such as 900101-04-5123.']);
         }
 
-        $credentials = [$field => $field === 'ic_number' ? $ic : strtolower($login), 'password' => $data['password']];
+        $credentials = [$field => $field === 'user_id' ? $ic : strtolower($login), 'password' => $data['password']];
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             Audit::log('Failed sign-in', 'User Management', null, 'Wrong password or unknown account for '.$login);
 
@@ -63,7 +60,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
-        Audit::log('Sign in', 'User Management', $user->user_id, 'Signed in with '.($field === 'ic_number' ? 'IC number' : 'email'));
+        Audit::log('Sign in', 'User Management', $user->user_id, 'Signed in with '.($field === 'user_id' ? 'IC number' : 'email'));
 
         // Go back to the page that asked for sign-in, but only if this role may open it.
         $intended = $request->session()->pull('url.intended');
@@ -98,7 +95,7 @@ class AuthController extends Controller
         return view('auth.access', ['tab' => 'register']);
     }
 
-    /** Public sign-up. Staff accounts are created by the IT officer, not here. */
+    /** Public sign-up. The IC number becomes the user ID. Staff accounts are added in the User database. */
     public function register(Request $request): RedirectResponse
     {
         $request->merge([
@@ -109,7 +106,7 @@ class AuthController extends Controller
 
         $data = $request->validate([
             'full_name' => ['required', 'string', 'min:3', 'max:150', 'regex:'.Identity::NAME_PATTERN],
-            'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), 'unique:users.USERS,ic_number'],
+            'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), 'unique:users.USERS,user_id'],
             'email' => ['required', 'string', 'max:150', 'email:rfc,dns', Identity::emailDomainRule(), 'unique:users.USERS,email'],
             'phone_number' => ['required', 'string', 'max:12', 'regex:'.Identity::PHONE_PATTERN],
             'password' => ['required', 'string', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()],
@@ -118,17 +115,16 @@ class AuthController extends Controller
             'full_name.min' => 'Enter your full name as on your IC.',
             'ic_number.size' => 'Enter the IC number as 12 digits, for example 900101-04-5123.',
             'ic_number.unique' => 'An account with this IC number already exists. Sign in instead.',
-            'email.email' => 'Enter a real email address. We send a link to it to confirm it is yours.',
+            'email.email' => 'Enter a real email address, for example yourname@gmail.com.',
             'email.unique' => 'An account with this email already exists. Sign in instead.',
             'phone_number.regex' => 'Enter a Malaysian mobile number, for example 012-3456789.',
             'password.max' => 'The password can be at most 72 characters.',
         ]);
 
-        $user = DB::connection('users')->transaction(function ($db) use ($data) {
+        $user = DB::connection('users')->transaction(function () use ($data) {
             return User::create([
-                'user_id' => NextId::for($db, 'USERS', 'user_id', 'USR'),
+                'user_id' => $data['ic_number'],
                 'full_name' => preg_replace('/\s+/', ' ', trim($data['full_name'])),
-                'ic_number' => $data['ic_number'],
                 'email' => $data['email'],
                 'password' => $data['password'],
                 'phone_number' => $data['phone_number'],
@@ -141,31 +137,8 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
         Audit::log('Sign up', 'User Management', $user->user_id, 'Public account created');
-        event(new Registered($user));   // sends the verification email
 
-        return redirect()->route('verification.notice');
-    }
-
-    public function verifyNotice(Request $request): View|RedirectResponse
-    {
-        return $request->user()->hasVerifiedEmail()
-            ? redirect()->route($request->user()->homeRoute())
-            : view('auth.verify-email');
-    }
-
-    public function verifyEmail(EmailVerificationRequest $request): RedirectResponse
-    {
-        $request->fulfill();
-        Audit::log('Verify email', 'User Management', $request->user()->user_id, 'Email address confirmed');
-
-        return redirect()->route('reports.create')->with('success', 'Email confirmed. You can report an accident now.');
-    }
-
-    public function resendVerification(Request $request): RedirectResponse
-    {
-        $request->user()->sendEmailVerificationNotification();
-
-        return back()->with('success', 'A new link is on its way to '.$request->user()->email.'.');
+        return redirect()->route('reports.create')->with('success', 'Account created. You can report an accident now.');
     }
 
     public function logout(Request $request): RedirectResponse

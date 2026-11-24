@@ -1,6 +1,6 @@
 -- RoadSafe Melaka: Accident Report stored procedure (SQL Server)
 -- Run after 01_schema.sql while connected to roadsafe_report (SSMS or DBeaver).
--- Called by the IT officer's System overview page:  EXEC dbo.sp_GetReportStatistics @Days = 30;
+-- Example:  EXEC dbo.sp_GetReportStatistics @Days = 30;
 
 CREATE OR ALTER PROCEDURE dbo.sp_GetReportStatistics
     @Days INT = 30

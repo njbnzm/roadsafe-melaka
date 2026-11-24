@@ -27,11 +27,11 @@ PASSWORD_HASH = "$2y$12$fPe0t2zhv5RV.mB0Ug8EieZt4W9MadbAqwAsLUFLMPT0.G72RG4Aa"
 ROOT = Path(__file__).resolve().parents[1]
 rng = random.Random(SEED)
 
-# IDs are VARCHAR: a 3-letter prefix plus a 4-digit number, e.g. USR0001.
-# The prefix follows the column, so a user ID looks the same in every database that stores it.
+# IDs are VARCHAR: a 3-letter prefix plus a 4-digit number, e.g. RPT0001.
+# A user's ID is their MyKad (IC) number, e.g. 900101-04-5123, the same in every database that stores it.
 ID_PREFIX = {
     "user_id": "USR", "officer_id": "USR", "inspector_id": "USR", "assigned_by_traffic_police_id": "USR",
-    "traffic_police_id": "USR", "recorded_by_traffic_police_id": "USR", "requested_by": "USR",
+    "traffic_police_id": "USR", "recorded_by_traffic_police_id": "USR",
     "role_id": "ROL", "organization_id": "ORG",
     "report_id": "RPT", "verify_id": "VER", "location_id": "LOC",
     "case_id": "CAS", "case_status_id": "CST", "evidence_type_id": "EVT", "vehicle_type_id": "VTY",
@@ -47,7 +47,13 @@ ID_PREFIX = {
 ID_WIDTH = {"audit_id": 7}
 
 
+# Filled by build_users: the script's user number -> that user's IC number.
+USER_IC: dict[int, str] = {}
+
+
 def make_id(column: str, number: int) -> str:
+    if ID_PREFIX[column] == "USR":
+        return USER_IC[number]
     return f"{ID_PREFIX[column]}{number:0{ID_WIDTH.get(column, 4)}d}"
 
 
@@ -238,8 +244,6 @@ HAZARD_TYPES = {
     "Missing signage": "Install the missing warning and speed limit signs",
 }
 SEVERITIES = ["Low", "Medium", "High", "Critical"]
-# Days allowed to finish a repair: a critical hazard must be fixed within 24 hours.
-REPAIR_DAYS = {"Critical": 1, "High": 3, "Medium": 14, "Low": 30}
 
 VIOLATION_TYPES = [
     (1, "Speeding", "Driving above the posted speed limit"),
@@ -314,13 +318,13 @@ def build_users():
     users = []
     for user_id, name, prefix, role_id, _, _ in STAFF:
         created = dt.datetime(2024, 10, 1, 9, 0) + dt.timedelta(days=user_id)
-        users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), "Active", created, role_id,
-                      ic_number(), created))
+        USER_IC[user_id] = ic_number()
+        users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), "Active", created, role_id))
     public = []
     for user_id, name, prefix, status in PUBLIC:
         created = HISTORY_START - dt.timedelta(days=30) + dt.timedelta(days=rng.randint(0, 120))
-        users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), status, created, 1,
-                      ic_number(), created + dt.timedelta(minutes=rng.randint(2, 30))))
+        USER_IC[user_id] = ic_number()
+        users.append((user_id, name, f"{prefix}@example.com", PASSWORD_HASH, phone(), status, created, 1))
         public.append(user_id)
     staff_rows = [(uid, job, org, "Active") for uid, _, _, _, job, org in STAFF]
     return users, staff_rows, public
@@ -491,10 +495,7 @@ def build_inspections(meta, cases):
             status = "In Progress"
         else:
             status = "Cancelled" if rng.random() < 0.06 else "Completed"
-        started = when if status in ("Completed", "In Progress") else None
-        finished = when + dt.timedelta(hours=rng.randint(1, 3)) if status == "Completed" else None
-        schedules.append((schedule_id, when, f"{site.road}, {site.area}", status, case_id, rng.choice(INSPECTOR_IDS),
-                          None, None, started, finished))
+        schedules.append((schedule_id, when, f"{site.road}, {site.area}", status, case_id, rng.choice(INSPECTOR_IDS)))
 
         if status != "Completed":
             continue
@@ -515,11 +516,8 @@ def build_inspections(meta, cases):
             else:
                 a_status, done = rng.choice(["Pending", "In Progress"]), None
             agency = "JKR Melaka" if htype == "Damaged guardrail" and site.agency != "PLUS Malaysia" else site.agency
-            due = reported + dt.timedelta(days=REPAIR_DAYS[severity])
-            begun = before_today(reported + dt.timedelta(hours=rng.randint(4, 30))) if a_status != "Pending" else None
             actions.append((action_id, f"{HAZARD_TYPES[htype]} at {site.road}.", agency, a_status, done,
-                            hazard_id, schedules[-1][5], f"{agency} maintenance team {rng.choice('ABC')}",
-                            rng.randint(2, 6), begun, due))
+                            hazard_id, schedules[-1][5], f"{agency} maintenance team {rng.choice('ABC')}"))
 
     # Today's and upcoming inspections, so the inspector portal has work in progress.
     open_cases = [m for m in meta if m[3] and case_by_id[m[3]][6] != 4]
@@ -531,7 +529,7 @@ def build_inspections(meta, cases):
             site, case_id = rng.choice(SITES), None
         when = (TODAY + dt.timedelta(days=days_ahead)).replace(hour=10 if days_ahead else 9, minute=0)
         schedules.append((schedule_id, when, f"{site.road}, {site.area}", "In Progress" if days_ahead == 0 else "Scheduled",
-                          case_id, INSPECTOR_IDS[days_ahead % 2], None, None, when if days_ahead == 0 else None, None))
+                          case_id, INSPECTOR_IDS[days_ahead % 2]))
 
     # A traffic police referral that no inspector has taken yet.
     covered = {row[4] for row in schedules}
@@ -539,9 +537,7 @@ def build_inspections(meta, cases):
     if waiting:
         site, case_id = waiting[0][1], waiting[0][3]
         schedule_id += 1
-        schedules.append((schedule_id, TODAY - dt.timedelta(hours=20), f"{site.road}, {site.area}", "Requested", case_id, None,
-                          "Road surface looked broken at the accident spot. Please check for potholes and missing signs.",
-                          2, None, None))
+        schedules.append((schedule_id, TODAY - dt.timedelta(hours=20), f"{site.road}, {site.area}", "Requested", case_id, None))
     return schedules, hazards, actions
 
 
@@ -637,7 +633,7 @@ def build_audit(users, data):
     rows = []
     for u in users:
         actor = u[0] if u[7] == 1 else 1
-        rows.append((u[6], actor, "Sign up" if actor == u[0] else "Create account", "User Management", u[0],
+        rows.append((u[6], actor, "Sign up" if actor == u[0] else "Create account", "User Management", make_id("user_id", u[0]),
                      f"Account created with role {role_names[u[7]]}"))
     for v in data["verifies"]:
         report = next(r for r in data["reports"] if r[10] == v[0])
@@ -662,13 +658,20 @@ def main():
     users, staff, public_ids = build_users()
     data = build_reports_and_cases(users, public_ids)
     schedules, hazards, actions = build_inspections(data["meta"], data["cases"])
+    # A referral's reason is kept in the case's investigation log (the website reads it from there),
+    # written by the officer who referred it.
+    for s in schedules:
+        if s[3] == "Requested":
+            data["logs"].append((max(l[0] for l in data["logs"]) + 1,
+                                 f"Referred to road inspection ({make_id('schedule_id', s[0])}): Road surface looked broken at "
+                                 "the accident spot. Please check for potholes and missing signs.", s[1], s[4], 2))
     activities, e_assign, violations, v_evidence, outcomes = build_enforcement(data["cases"], data["persons"], data["vehicles"], data["meta"])
 
     sql = SqlFile("mysql", "User Management database")
     sql.insert("ROLE", ["role_id", "role_name", "description"], ROLES)
     sql.insert("ORGANIZATION", ["organization_id", "organization_name", "organization_type"], ORGANIZATIONS)
-    sql.insert("USERS", ["user_id", "full_name", "email", "password", "phone_number", "account_status", "created_at", "role_id",
-                         "ic_number", "email_verified_at"], users)
+    sql.insert("USERS", ["user_id", "full_name", "email", "password", "phone_number", "account_status", "created_at", "role_id"],
+               users)
     sql.insert("STAFF", ["user_id", "job_title", "organization_id", "employment_status"], staff)
     sql.insert("AUDIT_LOG", ["audit_id", "user_id", "action", "module", "record_id", "details", "ip_address", "created_at"],
                build_audit(users, data))
@@ -704,12 +707,12 @@ def main():
     sql.write("case_mysql/02_dummy_data.sql")
 
     sql = SqlFile("pgsql", "Road Inspection database")
-    sql.insert("INSPECTION_SCHEDULE", ["schedule_id", "inspection_date", "location_area", "status", "case_id", "inspector_id",
-                                       "request_note", "requested_by", "started_at", "completed_at"], schedules)
+    sql.insert("INSPECTION_SCHEDULE", ["schedule_id", "inspection_date", "location_area", "status", "case_id", "inspector_id"],
+               schedules)
     sql.insert("HAZARD_RECORD", ["hazard_id", "hazard_type", "severity_level", "latitude", "longitude", "image_url", "reported_at",
-                                 "schedule_id", "location_description"], hazards)
+                                 "schedule_id", "description"], hazards)
     sql.insert("CORRECTIVE_ACTION", ["action_id", "action_details", "assigned_agency", "action_status", "completed_at", "hazard_id",
-                                     "user_id", "assigned_to", "workers_needed", "start_at", "due_at"], actions)
+                                     "user_id", "assigned_to"], actions)
     sql.write("inspection_pgsql/02_dummy_data.sql")
 
     sql = SqlFile("pgsql", "Traffic Enforcement database")

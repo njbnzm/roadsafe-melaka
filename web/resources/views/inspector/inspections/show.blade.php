@@ -4,11 +4,6 @@
     $when = Carbon::parse($inspection->inspection_date);
     $canRecord = in_array($inspection->status, ['In Progress', 'Completed'], true);
     $requested = $inspection->status === 'Requested';
-    $duration = function ($from, $to) {
-        if (! $from || ! $to) return null;
-        $mins = (int) round(Carbon::parse($from)->diffInMinutes(Carbon::parse($to)));
-        return $mins < 60 ? $mins.' min' : (intdiv($mins, 60) < 48 ? intdiv($mins, 60).' h '.($mins % 60).' min' : round($mins / 1440, 1).' days');
-    };
     $statusButtons = ['In Progress' => ['Start inspection', 'btn-primary', 'play'], 'Completed' => ['Mark completed', 'btn-primary', 'circle-check'], 'Cancelled' => ['Cancel inspection', 'btn-outline', 'ban']];
 @endphp
 <x-layouts.portal :title="$inspection->schedule_id" :heading="$inspection->location_area"
@@ -23,10 +18,6 @@
                 <x-status-badge :status="$inspection->status" class="text-sm" />
                 <span class="text-sm text-rs-muted">{{ $hazards->count() }} {{ Str::plural('hazard', $hazards->count()) }} recorded</span>
             </div>
-            @if ($inspection->started_at)
-                <p class="mt-2 text-sm">Started {{ Carbon::parse($inspection->started_at)->format('j M, g:i a') }}
-                    @if ($inspection->completed_at) · finished {{ Carbon::parse($inspection->completed_at)->format('j M, g:i a') }} · took {{ $duration($inspection->started_at, $inspection->completed_at) }}@endif</p>
-            @endif
         </div>
         @if ($next || $requested)
             <div class="flex flex-wrap gap-3">
@@ -81,7 +72,7 @@
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="font-semibold">{{ $h->hazard_type }} <span class="font-normal text-rs-muted">· {{ $h->hazard_id }}</span></p>
-                                    @if ($h->location_description)<p class="text-sm">{{ $h->location_description }}</p>@endif
+                                    @if ($h->description)<p class="text-sm">{{ $h->description }}</p>@endif
                                     <p class="text-sm text-rs-muted">Found {{ Carbon::parse($h->reported_at)->format('j M Y, g:i a') }} ·
                                         <a href="https://www.google.com/maps?q={{ $h->latitude }},{{ $h->longitude }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">Open in Google Maps<span class="sr-only"> (opens in a new tab)</span></a></p>
                                     @if ($h->image_url)
@@ -95,18 +86,11 @@
                             <div class="mt-2 rounded-md bg-rs-canvas p-3">
                                 <p class="text-sm font-semibold">Maintenance requests</p>
                                 @forelse ($hazardActions as $a)
-                                    @php($overdue = $a->action_status !== 'Completed' && Carbon::parse($a->due_at)->isPast())
                                     <div class="mt-2 flex flex-wrap items-start justify-between gap-2 text-sm">
                                         <div class="min-w-0">
                                             <p>{{ $a->action_details }}</p>
-                                            <p class="text-rs-muted">{{ $a->assigned_to ? $a->assigned_to.', ' : '' }}{{ $a->assigned_agency }}@if ($a->workers_needed) · {{ $a->workers_needed }} {{ Str::plural('worker', $a->workers_needed) }}@endif</p>
-                                            <p @class(['text-rs-muted' => ! $overdue, 'font-semibold text-rs-red' => $overdue])>
-                                                @if ($a->completed_at)
-                                                    Done {{ Carbon::parse($a->completed_at)->format('j M Y, g:i a') }}@if ($a->start_at) · took {{ $duration($a->start_at, $a->completed_at) }}@endif
-                                                @else
-                                                    {{ $overdue ? 'Overdue since' : 'Due by' }} {{ Carbon::parse($a->due_at)->format('j M, g:i a') }}@if ($a->start_at) · started {{ Carbon::parse($a->start_at)->format('j M, g:i a') }}@endif
-                                                @endif
-                                            </p>
+                                            <p class="text-rs-muted">{{ $a->assigned_to ? $a->assigned_to.', ' : '' }}{{ $a->assigned_agency }}</p>
+                                            @if ($a->completed_at)<p class="text-rs-muted">Done {{ Carbon::parse($a->completed_at)->format('j M Y, g:i a') }}</p>@endif
                                         </div>
                                         <x-status-badge :status="$a->action_status" />
                                     </div>
@@ -175,11 +159,11 @@
                             {{ $spot ? 'The pin starts at the accident spot. Tap the map to move it.' : 'Tap the map where the hazard is.' }}</p>
                     </div>
                     <div class="field">
-                        <label for="hazard-place">Describe the spot <span class="text-rs-red" aria-hidden="true">*</span></label>
-                        <input id="hazard-place" name="location_description" type="text" maxlength="200" class="input" value="{{ old('location_description') }}"
-                               placeholder="e.g. Left lane, 50 m before the Ayer Keroh traffic lights"
-                               @error('location_description', 'hazard') aria-invalid="true" aria-describedby="hazard-place-error" @enderror>
-                        @error('location_description', 'hazard') <p id="hazard-place-error" class="field-error">{{ $message }}</p> @enderror
+                        <label for="hazard-place">Description <span class="text-rs-red" aria-hidden="true">*</span></label>
+                        <input id="hazard-place" name="description" type="text" maxlength="500" class="input" value="{{ old('description') }}"
+                               placeholder="e.g. Pothole in the left lane, 50 m before the Ayer Keroh traffic lights"
+                               @error('description', 'hazard') aria-invalid="true" aria-describedby="hazard-place-error" @enderror>
+                        @error('description', 'hazard') <p id="hazard-place-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                 </fieldset>
                 <div class="field">
@@ -216,23 +200,14 @@
                             @foreach (I::AGENCIES as $agency)<option value="{{ $agency }}" @selected($bag->any() && old('assigned_agency') === $agency)>{{ $agency }}</option>@endforeach
                         </select>
                     </div>
-                    <div class="field">
+                    <div class="field sm:col-span-2">
                         <label for="team-{{ $h->hazard_id }}">Team or contractor <span class="text-rs-red" aria-hidden="true">*</span></label>
                         <input id="team-{{ $h->hazard_id }}" name="assigned_to" type="text" maxlength="150" class="input" value="{{ $bag->any() ? old('assigned_to') : '' }}"
                                placeholder="e.g. JKR Melaka Tengah road crew B"
                                @error('assigned_to', 'action-'.$h->hazard_id) aria-invalid="true" aria-describedby="team-{{ $h->hazard_id }}-error" @enderror>
                         @error('assigned_to', 'action-'.$h->hazard_id) <p id="team-{{ $h->hazard_id }}-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
-                    <div class="field">
-                        <label for="workers-{{ $h->hazard_id }}">Workers needed</label>
-                        <input id="workers-{{ $h->hazard_id }}" name="workers_needed" type="number" min="1" max="50" class="input tabular-nums" value="{{ $bag->any() ? old('workers_needed', 3) : 3 }}"
-                               @error('workers_needed', 'action-'.$h->hazard_id) aria-invalid="true" aria-describedby="workers-{{ $h->hazard_id }}-error" @enderror>
-                        @error('workers_needed', 'action-'.$h->hazard_id) <p id="workers-{{ $h->hazard_id }}-error" class="field-error">{{ $message }}</p> @enderror
-                    </div>
                 </div>
-                @php($hours = I::REPAIR_HOURS[$h->severity_level])
-                <p class="rounded-md bg-rs-canvas p-3 text-sm">Deadline: <strong>{{ now()->addHours($hours)->format('D j M, g:i a') }}</strong>
-                    ({{ $hours <= 24 ? 'within 24 hours' : 'within '.intdiv($hours, 24).' days' }} for a {{ strtolower($h->severity_level) }} hazard). The start and finish times are recorded when the team updates the status.</p>
                 <div class="flex flex-wrap justify-end gap-3">
                     <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>
                     <button type="submit" class="btn btn-primary"><span data-label>Send maintenance request</span></button>

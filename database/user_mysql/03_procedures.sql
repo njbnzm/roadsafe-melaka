@@ -1,6 +1,6 @@
 -- RoadSafe Melaka: User Management stored procedures (MySQL / MariaDB)
 -- Run after 01_schema.sql, in phpMyAdmin (SQL tab), DBeaver (Execute script) or the mysql command line.
--- Called by the IT officer's System overview page.
+-- Stored procedures for this module.
 
 DROP PROCEDURE IF EXISTS sp_GetUserStatistics;
 DROP PROCEDURE IF EXISTS sp_GetAuditActivity;

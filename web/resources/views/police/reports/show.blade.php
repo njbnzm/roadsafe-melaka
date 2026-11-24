@@ -16,7 +16,7 @@
             <p class="whitespace-pre-line text-lg [overflow-wrap:anywhere]">{{ $report->statement }}</p>
             <dl class="mt-5 grid gap-4 border-t border-rs-line pt-4 text-sm sm:grid-cols-3">
                 <div><dt class="text-rs-muted">Reporter</dt><dd class="font-semibold">{{ $report->reporter_name }}</dd>
-                    @if ($reporterAccount)<dd class="tabular-nums text-rs-muted">IC {{ $reporterAccount->ic_number }}</dd>@endif</div>
+                    @if ($reporterAccount)<dd class="tabular-nums text-rs-muted">IC {{ $reporterAccount->user_id }}</dd>@endif</div>
                 <div><dt class="text-rs-muted">Contact</dt><dd><a href="tel:{{ preg_replace('/[^0-9+]/', '', $report->reporter_contact) }}" class="inline-flex min-h-11 items-center font-semibold text-rs-blue underline">{{ $report->reporter_contact }}</a></dd></div>
                 <div><dt class="text-rs-muted">Location</dt><dd>{{ $report->location_description }}</dd></div>
             </dl>

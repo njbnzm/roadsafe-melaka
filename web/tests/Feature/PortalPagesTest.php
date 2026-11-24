@@ -31,6 +31,25 @@ class PortalPagesTest extends TestCase
         $this->assertMatchesRegularExpression('/data-auth-tab="register"\s+aria-current="page"/', $this->get(route('register'))->getContent());
     }
 
+    public function test_sign_up_uses_the_ic_number_as_user_id(): void
+    {
+        // A fresh, valid IC each run (born 1 Jan 1990, Melaka) so the test can run again.
+        $n = random_int(1000, 9999);
+        $ic = "900101-04-{$n}";
+        $this->post(route('register'), [
+            'full_name' => 'Test Pengguna', 'ic_number' => "90010104{$n}", 'email' => "test{$n}.".uniqid().'@gmail.com',
+            'phone_number' => '0123456789', 'password' => 'RoadSafe#2026', 'password_confirmation' => 'RoadSafe#2026',
+        ])->assertRedirect(route('reports.create'));
+
+        $user = User::find($ic);
+        $this->assertNotNull($user);
+        $this->assertSame('012-3456789', $user->phone_number);
+        // No email confirmation step: the new account can report straight away, and sign in with its IC.
+        $this->actingAs($user)->get(route('reports.create'))->assertOk();
+        auth()->logout();
+        $this->post(route('login'), ['login' => $ic, 'password' => 'RoadSafe#2026'])->assertRedirect(route('reports.mine'));
+    }
+
     public function test_sign_in_ignores_a_page_the_role_cannot_open(): void
     {
         // A guest clicks "Report an accident", is sent to sign in, then signs in as police.

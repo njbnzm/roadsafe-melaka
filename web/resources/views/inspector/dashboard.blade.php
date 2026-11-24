@@ -12,11 +12,6 @@
             @endforeach
         </section>
 
-        @if ($data['overdue'])
-            <p class="mt-4 rounded-md border-l-4 border-l-rs-red bg-rs-red-100 p-3 text-sm font-semibold" role="status">
-                {{ $data['overdue'] }} {{ Str::plural('maintenance request', $data['overdue']) }} past the deadline.
-                <a href="{{ route('inspector.actions', ['status' => 'overdue']) }}" class="inline-flex min-h-11 items-center text-rs-blue underline">See which</a></p>
-        @endif
 
         @if ($data['requests']->isNotEmpty())
             <section class="card mt-6 border-l-4 border-l-rs-amber" aria-labelledby="requests-heading">
@@ -73,15 +68,13 @@
                 @else
                     <ul class="px-4 pb-2">
                         @foreach ($data['openActions'] as $action)
-                            @php($overdue = Carbon::parse($action->due_at)->isPast())
                             <li class="border-t border-rs-line py-3 first:border-t-0">
                                 <div class="flex items-start justify-between gap-3">
                                     <a href="{{ route('inspector.inspections.show', $action->schedule_id) }}#hazard-{{ $action->hazard_id }}" class="font-semibold text-rs-blue underline">{{ $action->hazard_type }} at {{ $action->location_area }}</a>
                                     <x-severity-badge :level="$action->severity_level" />
                                 </div>
                                 <p class="text-sm">{{ $action->action_details }}</p>
-                                <p class="text-sm text-rs-muted">{{ $action->assigned_to ?: $action->assigned_agency }} · {{ $action->action_status }} ·
-                                    <span @class(['font-semibold text-rs-red' => $overdue])>{{ $overdue ? 'overdue since' : 'due' }} {{ Carbon::parse($action->due_at)->format('j M, g:i a') }}</span></p>
+                                <p class="text-sm text-rs-muted">{{ $action->assigned_to ?: $action->assigned_agency }} · {{ $action->action_status }} · found {{ Carbon::parse($action->reported_at)->format('j M') }}</p>
                             </li>
                         @endforeach
                     </ul>

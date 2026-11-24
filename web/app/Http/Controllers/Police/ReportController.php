@@ -72,7 +72,7 @@ class ReportController extends Controller
 
         // The reporter's account (User DB) for the IC number, which officers recognise more easily than an internal ID.
         [$reporterAccount] = Databases::attempt('users', fn ($db) => $db->table('USERS')
-            ->where('user_id', $report->user_id)->first(['full_name', 'ic_number']));
+            ->where('user_id', $report->user_id)->first(['full_name', 'user_id']));
 
         return view('police.reports.show', compact('report', 'evidence', 'evidenceError', 'case', 'caseError', 'reporterAccount'));
     }

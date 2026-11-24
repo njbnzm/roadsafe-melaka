@@ -27,7 +27,7 @@ CREATE TABLE ORGANIZATION (
 
 -- ERD entity USER. Named USERS because USER is a reserved word in SQL Server and PostgreSQL.
 CREATE TABLE USERS (
-    user_id VARCHAR(20) PRIMARY KEY,
+    user_id VARCHAR(20) PRIMARY KEY,         -- the person's MyKad (IC) number with dashes, e.g. 900101-04-5123
     full_name VARCHAR(150) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,          -- bcrypt hash, never plain text
@@ -35,15 +35,13 @@ CREATE TABLE USERS (
     account_status VARCHAR(40) NOT NULL,
     created_at DATETIME NOT NULL,
     role_id VARCHAR(20) NOT NULL,
-    remember_token VARCHAR(100),             -- used by Laravel's "remember me"
-    ic_number VARCHAR(14) NOT NULL UNIQUE,   -- MyKad number with dashes, e.g. 900101-04-5123; people sign in with it
-    email_verified_at DATETIME,              -- NULL until the person clicks the link in the verification email
+    remember_token VARCHAR(100),             -- used by "Keep me signed in"
 
     CONSTRAINT chk_users_status
         CHECK (account_status IN ('Active', 'Pending', 'Suspended')),
 
-    CONSTRAINT chk_users_ic
-        CHECK (ic_number REGEXP '^[0-9]{6}-[0-9]{2}-[0-9]{4}$'),
+    CONSTRAINT chk_users_id
+        CHECK (user_id REGEXP '^[0-9]{6}-[0-9]{2}-[0-9]{4}$'),
 
     CONSTRAINT fk_users_role
         FOREIGN KEY (role_id)

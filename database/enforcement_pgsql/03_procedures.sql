@@ -1,7 +1,7 @@
 -- RoadSafe Melaka: Traffic Enforcement function (PostgreSQL)
 -- Run after 01_schema.sql while connected to roadsafe_enforcement. On the Ubuntu VM:
 --   sudo -u postgres psql -d roadsafe_enforcement -v ON_ERROR_STOP=1 < database/enforcement_pgsql/03_procedures.sql
--- Called by the IT officer's System overview page:  SELECT * FROM fn_enforcement_summary(30);
+-- Example:  SELECT * FROM fn_enforcement_summary(30);
 
 -- Activities carried out and violations recorded in the last p_days days.
 CREATE OR REPLACE FUNCTION fn_enforcement_summary(p_days INT)

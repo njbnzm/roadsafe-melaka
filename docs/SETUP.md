@@ -172,11 +172,3 @@ If one member's database is offline, the pages that need it show which database 
 To work on the website without the team's databases, see `docs/LOCAL-TESTING.md`.
 
 
-## Email verification
-
-New public accounts must confirm their email address before they can send a report.
-By default (`MAIL_MAILER=log` in `web/.env`) no email is sent: the confirmation link is written to
-`web/storage/logs/laravel.log`, and the "Check your email" page says so. Open the log, copy the link and paste it into the browser.
-
-To send real emails through Gmail, create an App Password (Google Account > Security > 2-Step Verification > App passwords)
-and set the `MAIL_*` lines in `web/.env` as described in the comments in `web/.env.example`. Never commit `.env`.
