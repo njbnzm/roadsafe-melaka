@@ -395,14 +395,17 @@ class CaseController extends Controller
             'vehicle_type_id' => ['required', Rule::exists('cases.VEHICLE_TYPE_LOOKUP', 'vehicle_type_id')],
         ], ['vehicle_plate_number_id.regex' => 'Use letters, numbers and spaces only, for example MCD 4821.']);
 
-        // The ERD makes the plate the key, so a plate can only be in one case.
-        $existing = $db->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $data['vehicle_plate_number_id'])->value('case_id');
-        if ($existing) {
-            return back()->withInput()->withErrors(['vehicle_plate_number_id' => "{$data['vehicle_plate_number_id']} is already recorded in case {$existing}."], 'vehicle');
+        // The ERD makes the plate the key, so a plate can only be in one case. A vehicle stopped
+        // on patrol has no case yet, so it is moved into this one with the details given here.
+        $existing = $db->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $data['vehicle_plate_number_id'])->first(['case_id']);
+        if ($existing && $existing->case_id) {
+            return back()->withInput()->withErrors(['vehicle_plate_number_id' => "{$data['vehicle_plate_number_id']} is already recorded in case {$existing->case_id}."], 'vehicle');
         }
 
-        $db->transaction(function () use ($db, $case, $data) {
-            $db->table('INVOLVED_VEHICLE')->insert($data + ['case_id' => $case->case_id]);
+        $db->transaction(function () use ($db, $case, $data, $existing) {
+            $existing
+                ? $db->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $data['vehicle_plate_number_id'])->update($data + ['case_id' => $case->case_id])
+                : $db->table('INVOLVED_VEHICLE')->insert($data + ['case_id' => $case->case_id]);
             $this->touch($db, $case->case_id);
         });
 

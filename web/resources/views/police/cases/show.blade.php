@@ -323,7 +323,7 @@
     @endunless
 
     @if ($people->isNotEmpty() && $violationTypes->isNotEmpty())
-        {{-- Writes to the Enforcement database (PostgreSQL, Ubuntu VM); the offender is a person from this case (MySQL). --}}
+        {{-- Writes to the Enforcement database; the offender is a person from this case (Case database). --}}
         <x-dialog id="case-violation-dialog" title="Record a violation for {{ $case->case_id }}" bag="caseViolation">
             <form method="POST" action="{{ route('police.cases.violations', $case->case_id) }}" class="grid gap-4 p-5" data-submitting="Recording...">
                 @csrf
@@ -340,12 +340,6 @@
                         <select id="cv-type" name="violation_type_id" class="input">
                             @foreach ($violationTypes as $id => $name)<option value="{{ $id }}" @selected(old('violation_type_id') === $id)>{{ $name }}</option>@endforeach
                         </select>
-                    </div>
-                    <div class="field">
-                        <label for="cv-ic">Offender's IC number</label>
-                        <input id="cv-ic" name="offender_ic" type="text" inputmode="numeric" maxlength="14" class="input tabular-nums" placeholder="900101-04-5123" data-ic-input
-                               value="{{ old('offender_ic') }}" @error('offender_ic', 'caseViolation') aria-invalid="true" aria-describedby="cv-ic-error" @enderror>
-                        @error('offender_ic', 'caseViolation') <p id="cv-ic-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field">
                         <label for="cv-date">When the offence happened</label>

@@ -4,9 +4,11 @@ Five databases, one per module. Each member runs three files in their own databa
 
 1. `01_schema.sql` creates the tables.
 2. `02_dummy_data.sql` fills them with test data.
-3. `03_procedures.sql` adds the stored procedures (MySQL, SQL Server) or functions (PostgreSQL) that the IT officer's System overview page calls.
+3. `03_procedures.sql` adds the stored procedures (MySQL, SQL Server) or functions (PostgreSQL) for that module.
 
-**After pulling the November 2026 update, every member runs all three files again**: the tables gained new columns (IC numbers, offender details, inspection times, repair deadlines, the audit trail).
+**After pulling the November 2026 update, every member runs all three files again**: the tables gained new columns (IC numbers, inspection times, repair deadlines, the audit trail).
+
+**After pulling the 25 November update, the Case and Enforcement owners run all three files again, in that order.** `TRAFFIC_VIOLATION` now matches the ERD (no offender name, IC or plate columns; `identity_id` is required). Someone stopped on patrol is added to `INVOLVED_PERSON`, with their vehicle in `INVOLVED_VEHICLE`, both with `case_id` left empty because they were not in an accident. The User Management `02_dummy_data.sql` also changed slightly (sample audit entries), so re-running it is optional; the other two modules are unchanged.
 
 | Module | Folder | DBMS | Runs on | Database name |
 |---|---|---|---|---|

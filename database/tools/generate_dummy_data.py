@@ -547,7 +547,7 @@ def build_inspections(meta, cases):
 
 # --------------------------------------------------------------------------- Enforcement DB
 
-def build_enforcement(cases, persons, meta):
+def build_enforcement(cases, persons, vehicles, meta):
     activities, assignments, violations, evidence, outcomes = [], [], [], [], []
     violation_id = evidence_id = outcome_id = 0
     site_weights = {s: s.weight for s in SITES}
@@ -581,22 +581,30 @@ def build_enforcement(cases, persons, meta):
             violation_id += 1
             vtype = rng.choices([1, 2, 3, 4, 5, 6, 7, 8], weights=[8, 3, 4, 4, 3, 2, 2, 1])[0]
             when = start + dt.timedelta(minutes=rng.randint(10, ACTIVITY_LENGTH_HOURS[atype] * 60 - 10))
-            violations.append((violation_id, None, vtype, None, activity_id, when,
-                               f"Stopped during {atype.lower()} at {site.road}.", person_name(), ic_number(), plate()))
+            # Someone stopped on patrol is not in an accident, so they and their vehicle are added to the
+            # Case database with no case (case_id NULL), and the violation points at that person.
+            kind = rng.choices([1, 2], weights=[3, 2])[0]   # car or motorcycle
+            plate_no = plate()
+            vehicles.append((plate_no, rng.choice(VEHICLE_MODELS[kind]), "None", kind, None))
+            identity_id = max(x[0] for x in persons) + 1
+            role = 2 if kind == 2 else 1
+            persons.append((identity_id, person_name(), phone(), f"Stopped during {atype.lower()} at {site.road}",
+                            plate_no, rng.choice([2, 3]), 1, role, None))
+            violations.append((violation_id, None, vtype, identity_id, activity_id, when,
+                               f"Stopped during {atype.lower()} at {site.road}."))
 
     # Violations recorded against drivers in closed accident cases.
     case_type = {m[3]: m[2] for m in meta if m[3]}
     for person in persons:
         identity_id, legal, case_id = person[0], person[5], person[8]
-        if legal not in (2, 3):
+        if case_id is None or legal not in (2, 3):
             continue
         case = next(c for c in cases if c[0] == case_id)
         violation_id += 1
         vtype = {"Motorcycle skid": 1, "Vehicle collision": rng.choice([1, 2, 6]), "Single vehicle crash": 1,
                  "Pedestrian knocked down": rng.choice([1, 3]), "Multi-vehicle collision": rng.choice([1, 6])}[case_type[case_id]]
         violations.append((violation_id, case_id, vtype, identity_id, None, case[2] + dt.timedelta(days=rng.randint(3, 15)),
-                           f"Offence found during investigation of case {make_id('case_id', case_id)}.",
-                           person[1], ic_number(), person[4]))
+                           f"Offence found during investigation of case {make_id('case_id', case_id)}."))
 
     for v in violations:
         if rng.random() < 0.5:
@@ -654,7 +662,7 @@ def main():
     users, staff, public_ids = build_users()
     data = build_reports_and_cases(users, public_ids)
     schedules, hazards, actions = build_inspections(data["meta"], data["cases"])
-    activities, e_assign, violations, v_evidence, outcomes = build_enforcement(data["cases"], data["persons"], data["meta"])
+    activities, e_assign, violations, v_evidence, outcomes = build_enforcement(data["cases"], data["persons"], data["vehicles"], data["meta"])
 
     sql = SqlFile("mysql", "User Management database")
     sql.insert("ROLE", ["role_id", "role_name", "description"], ROLES)
@@ -710,7 +718,7 @@ def main():
                                         "longitude", "description", "status", "assigned_by_traffic_police_id"], activities)
     sql.insert("ENFORCEMENT_ASSIGNMENT", ["traffic_police_id", "activity_id", "assigned_date", "role"], e_assign)
     sql.insert("TRAFFIC_VIOLATION", ["violation_id", "case_id", "violation_type_id", "identity_id", "activity_id", "violation_date",
-                                     "description", "offender_name", "offender_ic", "vehicle_plate"], violations)
+                                     "description"], violations)
     sql.insert("VIOLATION_EVIDENCE", ["violation_evidence_id", "violation_id", "description", "file_path", "evidence_type",
                                       "uploaded_at"], v_evidence)
     sql.insert("ENFORCEMENT_OUTCOME", ["outcome_id", "outcome_type", "outcome_date", "outcome_status", "description",

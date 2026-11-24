@@ -60,16 +60,23 @@ class EnforcementTest extends TestCase
         $db->table('enforcement_activity')->where('activity_id', $id)->update(['start_time' => now()->subHour()]);
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Ongoing'])->assertSessionHas('success');
 
-        // The person stopped must be named; the IC must be a real MyKad format.
+        // The person stopped must be named; a driver needs a plate, and a plate new to RoadSafe needs the vehicle details.
         $stop = ['violation_type_id' => 'VLT0001', 'violation_date' => now()->subMinutes(10)->format('Y-m-d\TH:i'), 'description' => '92 km/h in a 60 zone'];
-        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop)->assertSessionHasErrors('offender_name', null, 'violation');
-        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['offender_name' => 'Ali bin Abu', 'offender_ic' => '12345'])
-            ->assertSessionHasErrors('offender_ic', null, 'violation');
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['person_role' => 'Driver'])
+            ->assertSessionHasErrors(['offender_name', 'vehicle_plate'], null, 'violation');
+        $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + ['offender_name' => 'Ali bin Abu', 'person_role' => 'Driver', 'vehicle_plate' => 'zzt 4821'])
+            ->assertSessionHasErrors(['vehicle_model', 'vehicle_type_id'], null, 'violation');
         $this->actingAs($police)->post(route('police.patrols.violations', $id), $stop + [
-            'offender_name' => 'Ali bin Abu', 'offender_ic' => '900101045123', 'vehicle_plate' => 'mcd 4821',
+            'offender_name' => 'Ali bin Abu', 'person_role' => 'Driver', 'contact_info' => '0123456789',
+            'vehicle_plate' => 'zzt 4821', 'vehicle_model' => 'Perodua Myvi', 'vehicle_type_id' => 'VTY0001',
         ])->assertSessionHasNoErrors();
+
+        // The offender is a new person in the Case database with no case, and the violation points at them.
         $violation = $db->table('traffic_violation')->where('activity_id', $id)->first();
-        $this->assertSame(['Ali bin Abu', '900101-04-5123', 'MCD 4821'], [$violation->offender_name, $violation->offender_ic, $violation->vehicle_plate]);
+        $cases = DB::connection('cases');
+        $person = $cases->table('INVOLVED_PERSON')->where('identity_id', $violation->identity_id)->first();
+        $this->assertSame(['Ali bin Abu', '012-3456789', 'ZZT 4821', null], [$person->full_name, $person->contact_info, $person->vehicle_plate_number_id, $person->case_id]);
+        $this->assertSame('Perodua Myvi', $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', 'ZZT 4821')->whereNull('case_id')->value('vehicle_model'));
         $violationId = $violation->violation_id;
 
         $this->actingAs($police)->post(route('police.violations.evidence', $violationId), [
@@ -82,7 +89,7 @@ class EnforcementTest extends TestCase
         $this->assertSame('Referred to court', $db->table('enforcement_outcome')->where('violation_id', $violationId)->value('outcome_type'));
 
         $this->actingAs($police)->get(route('police.violations.show', $violationId))->assertOk()
-            ->assertSee('Speed camera reading')->assertSee('Ali bin Abu')->assertSee('900101-04-5123')->assertDontSee('Update status');
+            ->assertSee('Speed camera reading')->assertSee('Ali bin Abu')->assertSee('ZZT 4821')->assertDontSee('Update status');
         $this->actingAs($police)->get(route('police.patrols.show', $id))->assertOk()->assertSee($violationId);
 
         $this->actingAs($police)->post(route('police.patrols.status', $id), ['status' => 'Completed'])->assertSessionHas('success');
@@ -127,9 +134,8 @@ class EnforcementTest extends TestCase
         $row = DB::connection('enforcement')->table('traffic_violation')->where('case_id', $case->case_id)
             ->where('identity_id', $case->identity_id)->orderByDesc('violation_id')->first();
         $this->assertNotNull($row);
-        // Name and plate are copied from the person in the case.
-        $this->assertSame($case->full_name, $row->offender_name);
-        $this->assertSame($case->vehicle_plate_number_id, $row->vehicle_plate);
+        // Name and plate are read from the person in the case, not copied.
+        $this->actingAs($police)->get(route('police.violations.show', $row->violation_id))->assertOk()->assertSee($case->full_name);
         $this->actingAs($police)->get(route('police.cases.show', $case->case_id))->assertOk()->assertSee($row->violation_id);
     }
 

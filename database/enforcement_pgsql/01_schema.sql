@@ -67,16 +67,10 @@ CREATE TABLE TRAFFIC_VIOLATION (
     violation_id VARCHAR(20) PRIMARY KEY,
     case_id VARCHAR(20),                 -- [cross-DB] ACCIDENT_CASE.case_id (Case DB); set when the violation caused an accident
     violation_type_id VARCHAR(20) NOT NULL,
-    identity_id VARCHAR(30),             -- [cross-DB] INVOLVED_PERSON.identity_id (Case DB); NULL for roadside stops
+    identity_id VARCHAR(30) NOT NULL,    -- [cross-DB] INVOLVED_PERSON.identity_id (Case DB); people stopped on patrol are added there with no case
     activity_id VARCHAR(20),
     violation_date TIMESTAMP NOT NULL,
     description VARCHAR(500),
-    offender_name VARCHAR(150) NOT NULL,  -- the person stopped or charged
-    offender_ic VARCHAR(14),              -- MyKad number with dashes, e.g. 900101-04-5123
-    vehicle_plate VARCHAR(20),            -- e.g. MCD 4821; NULL for a pedestrian offence
-
-    CONSTRAINT chk_violation_ic
-        CHECK (offender_ic IS NULL OR offender_ic ~ '^[0-9]{6}-[0-9]{2}-[0-9]{4}$'),
 
     CONSTRAINT fk_violation_type
         FOREIGN KEY (violation_type_id)

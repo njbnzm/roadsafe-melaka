@@ -7,12 +7,14 @@ use App\Support\Audit;
 use App\Support\Databases;
 use App\Support\Identity;
 use App\Support\NextId;
+use App\Support\Offenders;
 use App\Support\People;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -44,7 +46,7 @@ class ViolationController extends Controller
                 ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
                 ->leftJoin('enforcement_activity as a', 'a.activity_id', '=', 'v.activity_id')
                 ->select(['v.violation_id', 'v.violation_date', 'v.case_id', 'v.activity_id', 'v.identity_id',
-                    'v.offender_name', 'v.offender_ic', 'v.vehicle_plate', 't.violation_name', 'o.outcome_type', 'a.activity_name'])
+                    't.violation_name', 'o.outcome_type', 'a.activity_name'])
                 ->orderByDesc('v.violation_date');
 
             if ($type) {
@@ -61,16 +63,19 @@ class ViolationController extends Controller
                 $query->whereNotNull('v.case_id');
             }
             if ($search !== '') {
+                // Names and plates are in the Case database, so match those there first.
+                $people = Offenders::matching($search);
                 $query->where(fn ($q) => $q->where('v.violation_id', 'ilike', "%{$search}%")
                     ->orWhere('v.case_id', 'ilike', "%{$search}%")
-                    ->orWhere('v.offender_name', 'ilike', "%{$search}%")
-                    ->orWhere('v.offender_ic', 'ilike', "%{$search}%")
-                    ->orWhere('v.vehicle_plate', 'ilike', "%{$search}%")
+                    ->orWhereIn('v.identity_id', $people)
                     ->orWhere('a.activity_name', 'ilike', "%{$search}%"));
             }
 
+            $violations = $query->paginate(20)->withQueryString();
+            Offenders::attach($violations->items());
+
             return [
-                'violations' => $query->paginate(20)->withQueryString(),
+                'violations' => $violations,
                 'types' => $db->table('violation_type')->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'),
             ];
         });
@@ -87,6 +92,7 @@ class ViolationController extends Controller
             ->where('v.violation_id', $violationId)
             ->first(['v.*', 't.violation_name', 't.description as type_description', 'a.activity_name', 'a.status as activity_status']);
         abort_if(! $violation, 404, "Violation {$violationId} does not exist.");
+        Offenders::attach([$violation]);
 
         $evidence = $db->table('violation_evidence')->where('violation_id', $violationId)->orderBy('uploaded_at')->get();
         $outcomes = $db->table('enforcement_outcome')->where('violation_id', $violationId)->orderBy('outcome_date')->get();
@@ -117,21 +123,70 @@ class ViolationController extends Controller
             return back()->with('error', "Start {$activityId} before recording violations. It is {$activity->status} now.");
         }
 
-        $request->merge(['offender_ic' => Identity::normaliseIc($request->input('offender_ic')) ?: null,
-            'vehicle_plate' => strtoupper(trim((string) $request->input('vehicle_plate'))) ?: null]);
+        $plate = strtoupper(preg_replace('/\s+/', ' ', trim((string) $request->input('vehicle_plate'))));
+        $request->merge(['vehicle_plate' => $plate ?: null,
+            'contact_info' => $request->filled('contact_info') ? Identity::normalisePhone($request->input('contact_info')) : null]);
+        $cases = DB::connection('cases');
+        $knownVehicle = $plate !== '' && $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $plate)->exists();
+        $newVehicle = $plate !== '' && ! $knownVehicle;
+
         $data = $request->validateWithBag('violation', $this->rules() + [
             'offender_name' => ['required', 'string', 'min:3', 'max:150', 'regex:'.Identity::NAME_PATTERN],
-            'vehicle_plate' => ['nullable', 'string', 'max:20', 'regex:/^[A-Z0-9 ]+$/'],
+            'person_role' => ['required', Rule::in(['Driver', 'Rider', 'Pedestrian'])],
+            'contact_info' => ['nullable', 'string', 'max:12', 'regex:'.Identity::PHONE_PATTERN],
+            'vehicle_plate' => [Rule::requiredIf($request->input('person_role') !== 'Pedestrian'), 'nullable', 'string', 'max:20', 'regex:/^[A-Z0-9 ]+$/'],
+            'vehicle_type_id' => [Rule::requiredIf($newVehicle), 'nullable', Rule::exists('cases.VEHICLE_TYPE_LOOKUP', 'vehicle_type_id')],
+            'vehicle_model' => [Rule::requiredIf($newVehicle), 'nullable', 'string', 'max:100'],
             'violation_date' => ['required', 'date', 'after_or_equal:'.Carbon::parse($activity->start_time)->format('Y-m-d H:i'), 'before_or_equal:now'],
         ], [
             'violation_date.after_or_equal' => 'The time must be during the activity, which started '.Carbon::parse($activity->start_time)->format('j M, g:i a').'.',
             'violation_date.before_or_equal' => 'The time cannot be in the future.',
             'offender_name.required' => 'Enter the name of the person stopped, as on their IC or licence.',
             'offender_name.regex' => 'The name can only have letters, spaces and . \' @ / -',
+            'contact_info.regex' => 'Enter a Malaysian mobile number, for example 012-3456789.',
+            'vehicle_plate.required' => 'Enter the plate of the vehicle they were driving or riding.',
             'vehicle_plate.regex' => 'Use letters, numbers and spaces only, e.g. MCD 4821.',
+            'vehicle_model.required' => 'This plate is new to RoadSafe, so enter the vehicle model.',
         ]);
 
-        $violationId = $this->create($db, $data + ['activity_id' => $activityId, 'case_id' => null, 'identity_id' => null]);
+        // Someone stopped on patrol is not in an accident case, so they (and a vehicle RoadSafe has not
+        // seen before) are added to the Case database with no case. The violation then points at them.
+        $identityId = $cases->transaction(function ($c) use ($data, $newVehicle, $activity, $activityId) {
+            if ($newVehicle) {
+                $c->table('INVOLVED_VEHICLE')->insert([
+                    'vehicle_plate_number_id' => $data['vehicle_plate'],
+                    'vehicle_model' => $data['vehicle_model'],
+                    'damage_status' => 'None',
+                    'vehicle_type_id' => $data['vehicle_type_id'],
+                    'case_id' => null,
+                ]);
+            }
+            $id = NextId::for($c, 'INVOLVED_PERSON', 'identity_id', 'PER');
+            $c->table('INVOLVED_PERSON')->insert([
+                'identity_id' => $id,
+                'full_name' => $data['offender_name'],
+                'contact_info' => $data['contact_info'] ?? null,
+                'description' => 'Stopped during '.Str::lower($activity->activity_type).' '.$activityId,
+                'vehicle_plate_number_id' => $data['vehicle_plate'] ?? null,
+                'legal_status_id' => $c->table('LEGAL_STATUS_LOOKUP')->where('legal_status_name', 'Under investigation')->value('legal_status_id'),
+                'injury_status_id' => $c->table('INJURY_STATUS_LOOKUP')->where('injury_status_name', 'None')->value('injury_status_id'),
+                'person_role_id' => $c->table('PERSON_ROLE_LOOKUP')->where('role_name', $data['person_role'])->value('person_role_id'),
+                'case_id' => null,
+            ]);
+
+            return $id;
+        });
+
+        try {
+            $violationId = $this->create($db, $data + ['activity_id' => $activityId, 'case_id' => null, 'identity_id' => $identityId]);
+        } catch (\Throwable $e) {
+            // The two databases are on different servers; undo the person if the violation could not be saved.
+            $cases->table('INVOLVED_PERSON')->where('identity_id', $identityId)->delete();
+            if ($newVehicle) {
+                $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $data['vehicle_plate'])->whereNull('case_id')->delete();
+            }
+            throw $e;
+        }
 
         return redirect()->route('police.violations.show', $violationId)
             ->with('success', "{$violationId} recorded. Add evidence and the outcome below.");
@@ -146,16 +201,14 @@ class ViolationController extends Controller
         abort_unless($cases->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->where('officer_id', $request->user()->user_id)
             ->where('assignment_status', 'Active')->exists(), 403, "Case {$caseId} is assigned to other officers.");
 
-        $request->merge(['offender_ic' => Identity::normaliseIc($request->input('offender_ic')) ?: null]);
         $data = $request->validateWithBag('caseViolation', $this->rules() + [
             'identity_id' => ['required', Rule::exists('cases.INVOLVED_PERSON', 'identity_id')->where('case_id', $caseId)],
             'violation_date' => ['required', 'date', 'before_or_equal:now'],
         ], ['identity_id.exists' => 'Choose a person recorded in this case.']);
 
-        $person = $cases->table('INVOLVED_PERSON')->where('identity_id', $data['identity_id'])->first(['full_name', 'vehicle_plate_number_id']);
         $violationId = $this->create(DB::connection('enforcement'), $data + [
             'activity_id' => null, 'case_id' => $caseId,
-            'offender_name' => $person->full_name, 'vehicle_plate' => $person->vehicle_plate_number_id,
+            'offender_name' => $cases->table('INVOLVED_PERSON')->where('identity_id', $data['identity_id'])->value('full_name'),
         ]);
 
         return redirect()->route('police.violations.show', $violationId)
@@ -229,7 +282,6 @@ class ViolationController extends Controller
         return [
             'violation_type_id' => ['required', Rule::exists('enforcement.violation_type', 'violation_type_id')],
             'description' => ['nullable', 'string', 'max:500'],
-            'offender_ic' => ['nullable', 'string', 'size:14', Identity::icRule()],
         ];
     }
 
@@ -242,9 +294,6 @@ class ViolationController extends Controller
                 'case_id' => $data['case_id'],
                 'violation_type_id' => $data['violation_type_id'],
                 'identity_id' => $data['identity_id'],
-                'offender_name' => $data['offender_name'],
-                'offender_ic' => $data['offender_ic'] ?? null,
-                'vehicle_plate' => $data['vehicle_plate'] ?? null,
                 'activity_id' => $data['activity_id'],
                 'violation_date' => Carbon::parse($data['violation_date']),
                 'description' => $data['description'] ?? null,

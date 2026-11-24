@@ -8,6 +8,7 @@ use App\Http\Controllers\ReportController as PublicReports;
 use App\Models\User;
 use App\Support\Databases;
 use App\Support\NextId;
+use App\Support\Offenders;
 use App\Support\People;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -174,7 +175,8 @@ class PatrolController extends Controller
             ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
             ->where('v.activity_id', $activityId)
             ->orderBy('v.violation_date')
-            ->get(['v.violation_id', 'v.violation_date', 'v.description', 'v.offender_name', 'v.vehicle_plate', 't.violation_name', 'o.outcome_type']);
+            ->get(['v.violation_id', 'v.violation_date', 'v.description', 'v.identity_id', 't.violation_name', 'o.outcome_type']);
+        Offenders::attach($violations);
         $types = $db->table('violation_type')->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id');
 
         $names = People::names($crew->pluck('traffic_police_id')->push($activity->assigned_by_traffic_police_id));
@@ -192,6 +194,7 @@ class PatrolController extends Controller
             'available' => $available,
             'next' => self::NEXT[$activity->status] ?? [],
             'outcomeTypes' => ViolationController::OUTCOME_TYPES,
+            'vehicleTypes' => Databases::attempt('cases', fn ($c) => $c->table('VEHICLE_TYPE_LOOKUP')->orderBy('vehicle_type_id')->pluck('vehicle_type_name', 'vehicle_type_id'), collect())[0],
         ]);
     }
 

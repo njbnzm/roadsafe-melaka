@@ -57,9 +57,7 @@
                 <dl class="mt-3 grid gap-3 text-sm">
                     <div><dt class="text-rs-muted">Offender</dt>
                         <dd><span class="font-semibold">{{ $violation->offender_name }}</span>
-                            @if ($violation->offender_ic || $violation->vehicle_plate)
-                                <span class="block text-rs-muted">{{ collect([$violation->offender_ic ? 'IC '.$violation->offender_ic : null, $violation->vehicle_plate ? 'Plate '.$violation->vehicle_plate : null])->filter()->implode(' · ') }}</span>
-                            @endif</dd></div>
+                            @if ($violation->vehicle_plate)<span class="block text-rs-muted">Plate {{ $violation->vehicle_plate }}</span>@endif</dd></div>
                     <div><dt class="text-rs-muted">Offence</dt><dd>{{ $violation->violation_name }}@if ($violation->type_description)<span class="block text-rs-muted">{{ $violation->type_description }}</span>@endif</dd></div>
                     @if ($violation->description)<div><dt class="text-rs-muted">What happened</dt><dd class="[overflow-wrap:anywhere]">{{ $violation->description }}</dd></div>@endif
                     @if ($violation->activity_id)

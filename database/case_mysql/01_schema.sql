@@ -136,7 +136,7 @@ CREATE TABLE INVOLVED_VEHICLE (
     vehicle_model VARCHAR(100) NOT NULL,
     damage_status VARCHAR(40) NOT NULL,
     vehicle_type_id VARCHAR(20) NOT NULL,
-    case_id VARCHAR(20) NOT NULL,
+    case_id VARCHAR(20),                  -- NULL for a vehicle stopped on patrol, not in any accident
 
     CONSTRAINT chk_damage_status
         CHECK (damage_status IN ('None', 'Minor', 'Moderate', 'Severe', 'Written off')),
@@ -159,7 +159,7 @@ CREATE TABLE INVOLVED_PERSON (
     legal_status_id VARCHAR(20) NOT NULL,
     injury_status_id VARCHAR(20) NOT NULL,
     person_role_id VARCHAR(20) NOT NULL,
-    case_id VARCHAR(20) NOT NULL,
+    case_id VARCHAR(20),                  -- NULL for a person stopped on patrol, not in any accident
 
     CONSTRAINT fk_person_vehicle
         FOREIGN KEY (vehicle_plate_number_id)

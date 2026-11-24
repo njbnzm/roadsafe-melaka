@@ -136,16 +136,36 @@
                         @error('offender_name', 'violation') <p id="offender_name-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field">
-                        <label for="offender_ic">IC number</label>
-                        <input id="offender_ic" name="offender_ic" type="text" inputmode="numeric" maxlength="14" class="input tabular-nums" placeholder="900101-04-5123" data-ic-input
-                               value="{{ old('offender_ic') }}" @error('offender_ic', 'violation') aria-invalid="true" aria-describedby="offender_ic-error" @enderror>
-                        @error('offender_ic', 'violation') <p id="offender_ic-error" class="field-error">{{ $message }}</p> @enderror
+                        <label for="person_role">Stopped as</label>
+                        <select id="person_role" name="person_role" class="input" @error('person_role', 'violation') aria-invalid="true" aria-describedby="person_role-error" @enderror>
+                            @foreach (['Driver', 'Rider', 'Pedestrian'] as $r)<option value="{{ $r }}" @selected(old('person_role') === $r)>{{ $r }}</option>@endforeach
+                        </select>
+                        @error('person_role', 'violation') <p id="person_role-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="contact_info">Mobile number</label>
+                        <input id="contact_info" name="contact_info" type="tel" inputmode="numeric" maxlength="12" class="input tabular-nums" placeholder="012-3456789" data-phone-input
+                               value="{{ old('contact_info') }}" @error('contact_info', 'violation') aria-invalid="true" aria-describedby="contact_info-error" @enderror>
+                        @error('contact_info', 'violation') <p id="contact_info-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="field">
                         <label for="vehicle_plate">Vehicle plate</label>
                         <input id="vehicle_plate" name="vehicle_plate" type="text" maxlength="20" class="input uppercase" placeholder="MCD 4821" autocapitalize="characters"
                                value="{{ old('vehicle_plate') }}" @error('vehicle_plate', 'violation') aria-invalid="true" aria-describedby="vehicle_plate-error" @enderror>
                         @error('vehicle_plate', 'violation') <p id="vehicle_plate-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="vehicle_type_id">Vehicle type</label>
+                        <select id="vehicle_type_id" name="vehicle_type_id" class="input" @error('vehicle_type_id', 'violation') aria-invalid="true" aria-describedby="vehicle_type_id-error" @enderror>
+                            @foreach ($vehicleTypes as $id => $name)<option value="{{ $id }}" @selected(old('vehicle_type_id') === $id)>{{ $name }}</option>@endforeach
+                        </select>
+                        @error('vehicle_type_id', 'violation') <p id="vehicle_type_id-error" class="field-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="field">
+                        <label for="vehicle_model">Vehicle model</label>
+                        <input id="vehicle_model" name="vehicle_model" type="text" maxlength="100" class="input" placeholder="Perodua Myvi"
+                               value="{{ old('vehicle_model') }}" @error('vehicle_model', 'violation') aria-invalid="true" aria-describedby="vehicle_model-error" @enderror>
+                        @error('vehicle_model', 'violation') <p id="vehicle_model-error" class="field-error">{{ $message }}</p> @enderror
                     </div>
                 </fieldset>
                 <div class="field">
