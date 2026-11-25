@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Identity;
 use App\Support\NextId;
 use App\Support\People;
 use App\Support\Referrals;
@@ -237,10 +238,12 @@ class CaseController extends Controller
     {
         $db = DB::connection('cases');
         $case = $this->findCase($db, $caseId);
+        // The dropdown's empty "Choose an officer" option arrives as ''; drop it so "required" catches it.
+        $request->merge(['officer_ids' => array_values(array_filter((array) $request->input('officer_ids')))]);
         $data = $request->validateWithBag('officer', [
             'officer_ids' => ['required', 'array', 'min:1'],
             'officer_ids.*' => ['string'],
-        ], ['officer_ids.required' => 'Tick at least one officer to add.']);
+        ], ['officer_ids.required' => 'Choose an officer to add.']);
         $ids = array_values(array_unique($data['officer_ids']));
 
         // Officers live in the User database, so check there before writing to the Case database.
@@ -417,15 +420,20 @@ class CaseController extends Controller
     {
         $db = DB::connection('cases');
         $case = $this->findCase($db, $caseId);
+        $request->merge(['ic_number' => $request->filled('ic_number') ? Identity::normaliseIc($request->input('ic_number')) : null]);
         $data = $request->validateWithBag('person', [
             'full_name' => ['required', 'string', 'max:150'],
+            'ic_number' => ['nullable', 'string', 'size:14', Identity::icRule()],
             'contact_info' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:500'],
             'person_role_id' => ['required', Rule::exists('cases.PERSON_ROLE_LOOKUP', 'person_role_id')],
             'injury_status_id' => ['required', Rule::exists('cases.INJURY_STATUS_LOOKUP', 'injury_status_id')],
             'legal_status_id' => ['required', Rule::exists('cases.LEGAL_STATUS_LOOKUP', 'legal_status_id')],
             'vehicle_plate_number_id' => ['nullable', Rule::exists('cases.INVOLVED_VEHICLE', 'vehicle_plate_number_id')->where('case_id', $caseId)],
-        ], ['vehicle_plate_number_id.exists' => 'Choose a vehicle that is recorded in this case.']);
+        ], [
+            'vehicle_plate_number_id.exists' => 'Choose a vehicle that is recorded in this case.',
+            'ic_number.size' => 'Enter the IC number as 12 digits, for example 900101-04-5123.',
+        ]);
 
         $identityId = NextId::for($db, 'INVOLVED_PERSON', 'identity_id', 'PER');
         $db->transaction(function () use ($db, $case, $data, $identityId) {
@@ -441,15 +449,21 @@ class CaseController extends Controller
         $db = DB::connection('cases');
         $this->findCase($db, $caseId);
         abort_unless($db->table('INVOLVED_PERSON')->where('case_id', $caseId)->where('identity_id', $identityId)->exists(), 404);
-        $data = $request->validate([
+        // Each person has their own edit dialog; edited_id tells the page which one to reopen if this fails.
+        $request->merge(['ic_number' => $request->filled('ic_number') ? Identity::normaliseIc($request->input('ic_number')) : null]);
+        $data = $request->validateWithBag('editPerson', [
+            'ic_number' => ['nullable', 'string', 'size:14', Identity::icRule()],
+            'contact_info' => ['nullable', 'string', 'max:50'],
+            'description' => ['nullable', 'string', 'max:500'],
             'legal_status_id' => ['required', Rule::exists('cases.LEGAL_STATUS_LOOKUP', 'legal_status_id')],
             'injury_status_id' => ['required', Rule::exists('cases.INJURY_STATUS_LOOKUP', 'injury_status_id')],
-        ]);
+        ], ['ic_number.size' => 'Enter the IC number as 12 digits, for example 900101-04-5123.']);
 
         $db->table('INVOLVED_PERSON')->where('identity_id', $identityId)->update($data);
         $this->touch($db, $caseId);
+        $name = $db->table('INVOLVED_PERSON')->where('identity_id', $identityId)->value('full_name');
 
-        return back()->with('success', "{$identityId} updated.");
+        return back()->with('success', "{$name}'s details saved.");
     }
 
     public function addStatement(Request $request, string $caseId): RedirectResponse

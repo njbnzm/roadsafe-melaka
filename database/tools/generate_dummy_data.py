@@ -254,6 +254,8 @@ VIOLATION_TYPES = [
     (6, "Dangerous overtaking", "Overtaking across a double line or at a blind corner"),
     (7, "No valid licence", "Driving without a valid licence"),
     (8, "Driving under the influence", "Alcohol level above the legal limit"),
+    # Last, so new types never shift the IDs above. The officer's description says what the offence was.
+    (9, "Others", "Any other offence; the description says what it was"),
 ]
 ACTIVITY_LENGTH_HOURS = {"Patrol": 4, "Roadblock": 3, "Speed trap": 3, "Awareness campaign": 5}
 
@@ -292,6 +294,16 @@ used_plates: set[str] = set()
 
 
 used_ics: set[str] = set()
+
+
+def person_ic(source: random.Random) -> str:
+    """Fake MyKad number for a person in a case, from a separate random stream; unique across all dummy ICs."""
+    while True:
+        born = dt.date(1960, 1, 1) + dt.timedelta(days=source.randint(0, 365 * 45))
+        value = f"{born:%y%m%d}-04-{source.randint(1000, 9999)}"
+        if value not in used_ics:
+            used_ics.add(value)
+            return value
 
 
 def ic_number() -> str:
@@ -700,8 +712,11 @@ def main():
                                  "officer_id", "evidence_type_id"], data["evidence"])
     sql.insert("INVOLVED_VEHICLE", ["vehicle_plate_number_id", "vehicle_model", "damage_status", "vehicle_type_id", "case_id"],
                data["vehicles"])
-    sql.insert("INVOLVED_PERSON", ["identity_id", "full_name", "contact_info", "description", "vehicle_plate_number_id",
-                                   "legal_status_id", "injury_status_id", "person_role_id", "case_id"], data["persons"])
+    # IC numbers come from their own random stream, so adding the column left every other value unchanged.
+    ic_rng = random.Random(SEED + 1)
+    persons = [(p[0], p[1], person_ic(ic_rng)) + tuple(p[2:]) for p in data["persons"]]
+    sql.insert("INVOLVED_PERSON", ["identity_id", "full_name", "ic_number", "contact_info", "description", "vehicle_plate_number_id",
+                                   "legal_status_id", "injury_status_id", "person_role_id", "case_id"], persons)
     sql.insert("CASE_STATEMENT", ["case_statement_id", "file_path", "recorded_date", "statement_type", "identity_id", "officer_id"],
                data["statements"])
     sql.write("case_mysql/02_dummy_data.sql")

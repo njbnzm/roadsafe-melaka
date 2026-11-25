@@ -10,6 +10,10 @@ Five databases, one per module. Each member runs three files in their own databa
 
 **After pulling the 25 November update, every member runs all three files again**, in this order: User, Report, Case, Inspection, Enforcement. User IDs are now IC numbers (e.g. `900101-04-5123`) in every database, so all five dummy data files changed. `USERS` no longer has `ic_number` or `email_verified_at`; `INSPECTION_SCHEDULE` no longer has the request note, requester or start and finish times; `HAZARD_RECORD.location_description` is now `description`; `CORRECTIVE_ACTION` no longer has the crew size, start time or deadline. `TRAFFIC_VIOLATION` now matches the ERD (no offender name, IC or plate columns; `identity_id` is required). Someone stopped on patrol is added to `INVOLVED_PERSON`, with their vehicle in `INVOLVED_VEHICLE`, both with `case_id` left empty because they were not in an accident.
 
+**After pulling the update that adds IC numbers to people in cases, the Case database owner runs `01_schema.sql` and `02_dummy_data.sql` again** (and `03_procedures.sql`, since `01` drops everything). `INVOLVED_PERSON` gained `ic_number` (`VARCHAR(14)`, may be empty for someone without a Malaysian IC), shown and edited on the case page.
+
+**The Enforcement database owner also runs `02_dummy_data.sql` again** (or just adds the one row): `VIOLATION_TYPE` gained `VLT0009`, "Others". Its description field must say what the offence was. No other database changed.
+
 | Module | Folder | DBMS | Runs on | Database name |
 |---|---|---|---|---|
 | User Management | `user_mysql/` | MySQL (Exabytes) | Hosting | your cPanel name, e.g. `acct_rs_user` |

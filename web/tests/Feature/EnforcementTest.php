@@ -128,6 +128,13 @@ class EnforcementTest extends TestCase
             'identity_id' => $other, 'violation_type_id' => 'VLT0006', 'violation_date' => now()->subDay()->format('Y-m-d\TH:i'),
         ])->assertSessionHasErrors('identity_id', null, 'caseViolation');
 
+        // "Others" says nothing on its own, so its description is required.
+        $others = DB::connection('enforcement')->table('violation_type')->where('violation_name', 'Others')->value('violation_type_id');
+        $this->assertNotNull($others, 'Reload the Enforcement database: the Others violation type is missing.');
+        $this->actingAs($police)->post(route('police.cases.violations', $case->case_id), [
+            'identity_id' => $case->identity_id, 'violation_type_id' => $others, 'violation_date' => now()->subDay()->format('Y-m-d\TH:i'),
+        ])->assertSessionHasErrors('description', null, 'caseViolation');
+
         $this->actingAs($police)->post(route('police.cases.violations', $case->case_id), [
             'identity_id' => $case->identity_id, 'violation_type_id' => 'VLT0006', 'violation_date' => now()->subDay()->format('Y-m-d\TH:i'),
         ])->assertSessionHasNoErrors();
@@ -143,7 +150,9 @@ class EnforcementTest extends TestCase
     public function test_lists_and_filters(): void
     {
         $police = $this->police();
-        $this->actingAs($police)->get(route('police.patrols.index', ['view' => 'all', 'type' => 'Roadblock']))->assertOk()->assertSee('Roadblock');
+        $this->actingAs($police)->get(route('police.patrols.index', ['type' => 'Roadblock']))->assertOk()->assertSee('Roadblock')->assertSee('Enforcement');
+        $this->actingAs($police)->get(route('police.patrols.index', ['status' => 'Completed']))->assertOk()
+            ->assertSee('badge-verified', false)->assertDontSee('badge-pending', false);
         $this->actingAs($police)->get(route('police.violations.index', ['source' => 'case']))->assertOk()->assertSee('Case CAS');
         $this->actingAs($police)->get(route('police.violations.index', ['outcome' => 'Referred to court', 'q' => 'zzzz']))->assertOk()->assertSee('No violations match');
         $this->actingAs($police)->get(route('police.violations.show', 'VIO9999'))->assertNotFound();

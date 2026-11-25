@@ -75,7 +75,7 @@ class User extends Authenticatable
             'police' => 'police.dashboard',
             'inspector' => 'inspector.dashboard',
             'it' => 'it.audit',
-            default => 'reports.mine',
+            default => 'reports.dashboard',
         };
     }
 }

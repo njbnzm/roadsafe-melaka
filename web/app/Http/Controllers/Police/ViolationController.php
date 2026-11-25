@@ -130,10 +130,10 @@ class ViolationController extends Controller
         $knownVehicle = $plate !== '' && $cases->table('INVOLVED_VEHICLE')->where('vehicle_plate_number_id', $plate)->exists();
         $newVehicle = $plate !== '' && ! $knownVehicle;
 
-        $data = $request->validateWithBag('violation', $this->rules() + [
+        $data = $request->validateWithBag('violation', $this->rules($request) + [
             'offender_name' => ['required', 'string', 'min:3', 'max:150', 'regex:'.Identity::NAME_PATTERN],
             'person_role' => ['required', Rule::in(['Driver', 'Rider', 'Pedestrian'])],
-            'contact_info' => ['nullable', 'string', 'max:12', 'regex:'.Identity::PHONE_PATTERN],
+            'contact_info' => ['nullable', 'string', 'max:'.Identity::PHONE_MAX, 'regex:'.Identity::PHONE_PATTERN],
             'vehicle_plate' => [Rule::requiredIf($request->input('person_role') !== 'Pedestrian'), 'nullable', 'string', 'max:20', 'regex:/^[A-Z0-9 ]+$/'],
             'vehicle_type_id' => [Rule::requiredIf($newVehicle), 'nullable', Rule::exists('cases.VEHICLE_TYPE_LOOKUP', 'vehicle_type_id')],
             'vehicle_model' => [Rule::requiredIf($newVehicle), 'nullable', 'string', 'max:100'],
@@ -143,11 +143,11 @@ class ViolationController extends Controller
             'violation_date.before_or_equal' => 'The time cannot be in the future.',
             'offender_name.required' => 'Enter the name of the person stopped, as on their IC or licence.',
             'offender_name.regex' => 'The name can only have letters, spaces and . \' @ / -',
-            'contact_info.regex' => 'Enter a Malaysian mobile number, for example 012-3456789.',
+            'contact_info.regex' => 'Enter a mobile number of 10 to 15 digits, for example 012-3456789.',
             'vehicle_plate.required' => 'Enter the plate of the vehicle they were driving or riding.',
             'vehicle_plate.regex' => 'Use letters, numbers and spaces only, e.g. MCD 4821.',
             'vehicle_model.required' => 'This plate is new to RoadSafe, so enter the vehicle model.',
-        ]);
+        ] + self::RULE_MESSAGES);
 
         // Someone stopped on patrol is not in an accident case, so they (and a vehicle RoadSafe has not
         // seen before) are added to the Case database with no case. The violation then points at them.
@@ -201,10 +201,10 @@ class ViolationController extends Controller
         abort_unless($cases->table('CASE_ASSIGNMENT')->where('case_id', $caseId)->where('officer_id', $request->user()->user_id)
             ->where('assignment_status', 'Active')->exists(), 403, "Case {$caseId} is assigned to other officers.");
 
-        $data = $request->validateWithBag('caseViolation', $this->rules() + [
+        $data = $request->validateWithBag('caseViolation', $this->rules($request) + [
             'identity_id' => ['required', Rule::exists('cases.INVOLVED_PERSON', 'identity_id')->where('case_id', $caseId)],
             'violation_date' => ['required', 'date', 'before_or_equal:now'],
-        ], ['identity_id.exists' => 'Choose a person recorded in this case.']);
+        ], ['identity_id.exists' => 'Choose a person recorded in this case.'] + self::RULE_MESSAGES);
 
         $violationId = $this->create(DB::connection('enforcement'), $data + [
             'activity_id' => null, 'case_id' => $caseId,
@@ -277,13 +277,20 @@ class ViolationController extends Controller
         return back()->with('success', "Outcome recorded: {$data['outcome_type']}.");
     }
 
-    private function rules(): array
+    /** The catch-all offence type: its description must say what the offence was. */
+    public const OTHERS = 'Others';
+
+    private function rules(Request $request): array
     {
+        $others = DB::connection('enforcement')->table('violation_type')->where('violation_name', self::OTHERS)->value('violation_type_id');
+
         return [
             'violation_type_id' => ['required', Rule::exists('enforcement.violation_type', 'violation_type_id')],
-            'description' => ['nullable', 'string', 'max:500'],
+            'description' => [Rule::requiredIf($others && $request->input('violation_type_id') === $others), 'nullable', 'string', 'max:500'],
         ];
     }
+
+    private const RULE_MESSAGES = ['description.required' => 'Describe the offence: it is required when the offence is Others.'];
 
     private function create($db, array $data): string
     {

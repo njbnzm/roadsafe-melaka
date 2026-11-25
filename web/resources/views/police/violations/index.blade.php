@@ -1,6 +1,6 @@
 @php use Illuminate\Support\Carbon; @endphp
 <x-layouts.portal title="Violations" heading="Traffic violations" subheading="Offences recorded on patrols and in accident cases.">
-    <form method="GET" action="{{ route('police.violations.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
+    <form method="GET" action="{{ route('police.violations.index') }}" class="card mb-3 flex flex-wrap items-end gap-2 p-2" role="search" data-autofilter>
         <div class="field min-w-48">
             <label for="type">Offence</label>
             <select id="type" name="type" class="input">
@@ -28,7 +28,6 @@
             <label for="q">Search</label>
             <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Name, IC, plate, case ID or road">
         </div>
-        <button type="submit" class="btn btn-primary"><x-lucide-search aria-hidden="true" />Show violations</button>
         @if ($type || $outcome || $source || $search !== '')
             <a href="{{ route('police.violations.index') }}" class="btn btn-outline">Clear</a>
         @endif
@@ -38,7 +37,7 @@
         @if ($error)
             <x-db-error :message="$error" />
         @elseif ($data['violations']->isEmpty())
-            <p class="p-8 text-center text-rs-muted">No violations match these filters.</p>
+            <p class="p-3 text-center text-sm text-rs-muted">No violations match these filters.</p>
         @else
             <div class="table-wrap">
                 <table class="data-table">

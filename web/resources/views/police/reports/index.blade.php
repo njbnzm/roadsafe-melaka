@@ -1,5 +1,5 @@
 <x-layouts.portal title="Accident reports" heading="Accident reports" subheading="Accidents reported by the public.">
-    <form method="GET" action="{{ route('police.reports.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4" role="search">
+    <form method="GET" action="{{ route('police.reports.index') }}" class="card mb-3 flex flex-wrap items-end gap-2 p-2" role="search" data-autofilter>
         <div class="field min-w-40">
             <label for="status">Status</label>
             <select id="status" name="status" class="input">
@@ -12,7 +12,6 @@
             <label for="q">Search</label>
             <input id="q" name="q" type="search" value="{{ $search }}" class="input" placeholder="Report ID, road or reporter name">
         </div>
-        <button type="submit" class="btn btn-primary"><x-lucide-search aria-hidden="true" />Show reports</button>
         @if ($search !== '' || $status !== 'Pending')
             <a href="{{ route('police.reports.index') }}" class="btn btn-outline">Clear</a>
         @endif
@@ -22,7 +21,7 @@
         @if ($error)
             <x-db-error :message="$error" />
         @elseif ($reports->isEmpty())
-            <div class="p-8 text-center">
+            <div class="p-4 text-center">
                 <p class="font-semibold">No reports match.</p>
                 <p class="mt-1 text-rs-muted">
                     @if ($search !== '')
@@ -54,9 +53,7 @@
                             <td class="min-w-36">{{ $report->reporter_name }}</td>
                             <td><x-status-badge :status="$report->status" /></td>
                             <td class="text-right">
-                                <a href="{{ route('police.reports.show', $report->report_id) }}" class="btn btn-outline btn-sm">
-                                    {{ $report->status === 'Pending' ? 'Review' : 'View' }}<span class="sr-only"> {{ $report->report_id }}</span>
-                                </a>
+                                <x-open-button :href="route('police.reports.show', $report->report_id)" :label="$report->report_id" />
                             </td>
                         </tr>
                     @endforeach

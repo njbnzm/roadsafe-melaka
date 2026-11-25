@@ -4,61 +4,66 @@
 @endphp
 <x-layouts.portal title="Maintenance" heading="Maintenance requests"
                   subheading="Repairs sent to agencies, unfinished and most severe first.">
-    <form method="GET" action="{{ route('inspector.actions') }}" class="card mb-4 flex flex-wrap items-end gap-3 p-4">
-        <div class="field min-w-44">
-            <label for="status">Status</label>
-            <select id="status" name="status" class="input">
-                <option value="open" @selected($status === 'open')>Not finished</option>
-                @foreach (I::ACTION_STATUSES as $s)<option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>@endforeach
-                <option value="all" @selected($status === 'all')>Any status</option>
-            </select>
-        </div>
-        <div class="field min-w-56">
-            <label for="agency">Agency</label>
-            <select id="agency" name="agency" class="input">
-                <option value="">All agencies</option>
-                @foreach (I::AGENCIES as $a)<option value="{{ $a }}" @selected($agency === $a)>{{ $a }}</option>@endforeach
-            </select>
-        </div>
-        <button type="submit" class="btn btn-outline">Filter</button>
-    </form>
-
     <section class="card" aria-label="Maintenance requests">
+        {{-- Same shape as the inspections list: filters on top, one row per repair, Open on the right. --}}
+        <form method="GET" action="{{ route('inspector.actions') }}" class="flex flex-wrap items-end gap-2 border-b border-rs-line p-2" data-autofilter>
+            <div class="field min-w-44">
+                <label for="status">Status</label>
+                <select id="status" name="status" class="input">
+                    <option value="open" @selected($status === 'open')>Not finished</option>
+                    @foreach (I::ACTION_STATUSES as $s)<option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>@endforeach
+                    <option value="all" @selected($status === 'all')>Any status</option>
+                </select>
+            </div>
+            <div class="field min-w-56">
+                <label for="agency">Agency</label>
+                <select id="agency" name="agency" class="input">
+                    <option value="">All agencies</option>
+                    @foreach (I::AGENCIES as $a)<option value="{{ $a }}" @selected($agency === $a)>{{ $a }}</option>@endforeach
+                </select>
+            </div>
+        </form>
+
         @if ($error)
             <x-db-error :message="$error" />
         @elseif ($actions->isEmpty())
-            <p class="p-8 text-center text-rs-muted">{{ match ($status) { 'open' => 'Every maintenance request is finished.', default => 'No maintenance requests match.' } }}</p>
+            <p class="p-4 text-center text-sm text-rs-muted">{{ $status === 'open' ? 'Every maintenance request is finished.' : 'No maintenance requests match.' }}</p>
         @else
-            <ul class="px-4">
-                @foreach ($actions as $a)
-                    <li class="border-t border-rs-line py-4 first:border-t-0">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p><a href="{{ route('inspector.inspections.show', $a->schedule_id) }}#hazard-{{ $a->hazard_id }}" class="font-semibold text-rs-blue underline">{{ $a->hazard_type }} at {{ $a->location_area }}</a>
-                                    <x-severity-badge :level="$a->severity_level" class="ml-1 align-middle" /></p>
-                                @if ($a->hazard_description)<p class="text-sm text-rs-muted">{{ $a->hazard_description }}</p>@endif
-                                <p class="mt-1">{{ $a->action_details }}</p>
-                                <dl class="mt-1 grid gap-x-6 gap-y-0.5 text-sm sm:grid-cols-2">
-                                    <div><dt class="inline text-rs-muted">Repaired by:</dt> <dd class="inline">{{ $a->assigned_to ?: 'Not named' }}, {{ $a->assigned_agency }}</dd></div>
-                                    <div><dt class="inline text-rs-muted">Hazard found:</dt> <dd class="inline">{{ Carbon::parse($a->reported_at)->format('j M Y, g:i a') }}</dd></div>
-                                    <div><dt class="inline text-rs-muted">Finished:</dt> <dd class="inline">@if ($a->completed_at){{ Carbon::parse($a->completed_at)->format('j M Y, g:i a') }}@else Not yet @endif</dd></div>
-                                </dl>
-                                <p class="mt-1 text-xs text-rs-muted">Requested by {{ $names[$a->user_id] ?? 'an inspector' }}</p>
-                            </div>
-                            <form method="POST" action="{{ route('inspector.actions.update', $a->action_id) }}" class="flex items-end gap-2">
-                                @csrf @method('PATCH')
-                                <div class="field">
-                                    <label for="status-{{ $a->action_id }}" class="sr-only">Status of the {{ strtolower($a->hazard_type) }} repair at {{ $a->location_area }}</label>
-                                    <select id="status-{{ $a->action_id }}" name="action_status" class="input">
+            <div class="table-wrap">
+                <table class="data-table">
+                    <caption class="sr-only">{{ $actions->total() }} maintenance requests</caption>
+                    <thead><tr>
+                        <th scope="col">Request</th><th scope="col">Hazard</th><th scope="col">Severity</th><th scope="col">Repair</th>
+                        <th scope="col">Repaired by</th><th scope="col">Found</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach ($actions as $a)
+                        <tr>
+                            <td class="id">{{ $a->action_id }}</td>
+                            <td class="min-w-32"><span class="font-semibold">{{ $a->hazard_type }}</span>
+                                <span class="block text-xs text-rs-muted">{{ $a->location_area }}</span></td>
+                            <td><x-severity-badge :level="$a->severity_level" /></td>
+                            <td class="min-w-44 [overflow-wrap:anywhere]">{{ $a->action_details }}</td>
+                            <td class="min-w-32">{{ $a->assigned_to ?: $a->assigned_agency }}</td>
+                            <td class="whitespace-nowrap tabular-nums">{{ Carbon::parse($a->reported_at)->format('j M Y') }}
+                                @if ($a->completed_at)<span class="block text-xs text-rs-muted">done {{ Carbon::parse($a->completed_at)->format('j M Y') }}</span>@endif</td>
+                            <td>
+                                <form method="POST" action="{{ route('inspector.actions.update', $a->action_id) }}" class="flex items-center gap-1.5"
+                                      data-confirm="Change the status of {{ $a->action_id }}?">
+                                    @csrf @method('PATCH')
+                                    <label for="status-{{ $a->action_id }}" class="sr-only">Status of {{ $a->action_id }}, {{ strtolower($a->hazard_type) }} at {{ $a->location_area }}</label>
+                                    <select id="status-{{ $a->action_id }}" name="action_status" class="input w-auto">
                                         @foreach (I::ACTION_STATUSES as $s)<option value="{{ $s }}" @selected($a->action_status === $s)>{{ $s }}</option>@endforeach
                                     </select>
-                                </div>
-                                <button type="submit" class="btn btn-outline">Save</button>
-                            </form>
-                        </div>
-                    </li>
-                @endforeach
-            </ul>
+                                    <button type="submit" class="btn btn-outline btn-sm">Save</button>
+                                </form>
+                            </td>
+                            <td class="text-right"><x-open-button :href="route('inspector.inspections.show', $a->schedule_id).'#hazard-'.$a->hazard_id" :label="$a->action_id" /></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
             <div class="border-t border-rs-line px-4 py-3">{{ $actions->links() }}</div>
         @endif
     </section>

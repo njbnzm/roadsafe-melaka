@@ -44,29 +44,25 @@ class InspectionController extends Controller
 
     public function index(Request $request): View
     {
-        $view = in_array($request->query('view'), ['requests', 'upcoming', 'past', 'all'], true) ? $request->query('view') : 'upcoming';
-        $mine = $request->query('who') !== 'all';
+        // One status at a time (or all), picked from a dropdown. Old links with view=requests still land on the requests.
+        $status = $request->query('view') === 'requests' ? 'Requested' : $request->query('status');
+        $status = in_array($status, array_keys(self::NEXT + ['Completed' => [], 'Cancelled' => []]), true) ? $status : null;
+        $view = $status === 'Requested' ? 'requests' : 'list';
         $me = $request->user()->user_id;
 
-        [$items, $error] = Databases::attempt('inspections', function ($db) use ($view, $mine, $me) {
+        [$items, $error] = Databases::attempt('inspections', function ($db) use ($status, $me) {
             $query = $db->table('inspection_schedule as s')
                 ->leftJoin('hazard_record as h', 'h.schedule_id', '=', 's.schedule_id')
                 ->groupBy('s.schedule_id')
                 ->select(['s.*', DB::raw('COUNT(h.hazard_id) as hazards')]);
 
-            if ($view === 'requests') {
-                // Police referrals wait for any inspector to accept them, so "mine" does not apply.
-                $query->where('s.status', 'Requested')->orderBy('s.inspection_date');
-            } elseif ($view === 'upcoming') {
-                $query->whereIn('s.status', ['Scheduled', 'In Progress'])->orderBy('s.inspection_date');
-            } elseif ($view === 'past') {
-                $query->whereIn('s.status', ['Completed', 'Cancelled'])->orderByDesc('s.inspection_date');
-            } else {
-                $query->orderByDesc('s.inspection_date');
+            if ($status) {
+                $query->where('s.status', $status);
             }
-            if ($mine && $view !== 'requests') {
-                $query->where('s.inspector_id', $me);
-            }
+            in_array($status, ['Requested', 'Scheduled', 'In Progress'], true)
+                ? $query->orderBy('s.inspection_date') : $query->orderByDesc('s.inspection_date');
+            // An inspector sees only their own inspections, plus police referrals that no inspector has taken yet.
+            $query->where(fn ($q) => $q->where('s.inspector_id', $me)->orWhere(fn ($q) => $q->where('s.status', 'Requested')->whereNull('s.inspector_id')));
 
             return [
                 'page' => $query->paginate(15)->withQueryString(),
@@ -83,7 +79,7 @@ class InspectionController extends Controller
             ->whereIn('case_id', $caseIds)->pluck('case_name', 'case_id'), collect());
         $inspectors = People::names($rows->pluck('inspector_id')->merge($rows->pluck('requested_by'))->filter());
 
-        return view('inspector.inspections.index', compact('items', 'error', 'view', 'mine', 'cases', 'inspectors', 'requestCount'));
+        return view('inspector.inspections.index', compact('items', 'error', 'status', 'view', 'cases', 'inspectors', 'requestCount'));
     }
 
     public function create(Request $request): View

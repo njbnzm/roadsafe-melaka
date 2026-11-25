@@ -3,53 +3,44 @@
 namespace App\Http\Controllers\Inspector;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\HotspotController;
 use App\Support\Databases;
-use App\Support\People;
-use App\Support\Referrals;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Road inspector home: upcoming inspections, open hazards and unfinished repairs (DFD 4.0 Road Inspection).
+ * Road inspector home (DFD 4.0 Road Inspection): critical hazards, the inspector's own upcoming
+ * inspections, open hazards by type and severity, and the hotspot map with scheduled inspections.
  */
 class DashboardController extends Controller
 {
-    public function __invoke(): View
+    public const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
+
+    public function __invoke(Request $request): View
     {
-        [$data, $error] = Databases::attempt('inspections', fn ($db) => [
-            // Traffic police referrals waiting for any inspector to take them.
-            'requests' => $db->table('inspection_schedule')->where('status', 'Requested')->orderBy('inspection_date')->limit(5)->get(),
-            'upcoming' => $db->table('inspection_schedule')
-                ->whereIn('status', ['Scheduled', 'In Progress'])
-                ->orderBy('inspection_date')
-                ->limit(8)
-                ->get(),
-            'hazardsBySeverity' => $db->table('hazard_record as h')
-                ->join('corrective_action as a', 'a.hazard_id', '=', 'h.hazard_id')
-                ->where('a.action_status', '<>', 'Completed')
-                ->selectRaw('h.severity_level, COUNT(*) as total')
-                ->groupBy('h.severity_level')
-                ->pluck('total', 'severity_level'),
-            'openActions' => $db->table('corrective_action as a')
-                ->join('hazard_record as h', 'h.hazard_id', '=', 'a.hazard_id')
-                ->where('a.action_status', '<>', 'Completed')
-                ->join('inspection_schedule as s', 's.schedule_id', '=', 'h.schedule_id')
-                ->orderByRaw("CASE h.severity_level WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END")
-                ->orderBy('h.reported_at')
-                ->limit(8)
-                ->get(['a.action_id', 'a.action_details', 'a.assigned_agency', 'a.assigned_to', 'a.action_status', 'h.reported_at',
-                    'h.hazard_id', 'h.hazard_type', 'h.severity_level', 's.schedule_id', 's.location_area']),
-        ]);
+        $me = $request->user()->user_id;
 
-        // Linked accident cases live in the Case database (MySQL).
-        $caseIds = $data ? $data['upcoming']->merge($data['requests'])->pluck('case_id')->filter()->unique() : collect();
-        [$cases] = $caseIds->isEmpty() ? [collect()] : Databases::attempt('cases', fn ($db) => $db->table('ACCIDENT_CASE')
-            ->whereIn('case_id', $caseIds)->pluck('case_name', 'case_id'), collect());
+        [$data, $error] = Databases::attempt('inspections', function ($db) use ($me) {
+            // A hazard is open while any of its repairs is not finished (PostgreSQL: lowercase table names).
+            $open = $db->table('hazard_record as h')
+                ->whereExists(fn ($q) => $q->from('corrective_action as a')->whereColumn('a.hazard_id', 'h.hazard_id')->where('a.action_status', '<>', 'Completed'))
+                ->selectRaw('h.hazard_type, h.severity_level, COUNT(*) as total')
+                ->groupBy('h.hazard_type', 'h.severity_level')
+                ->get();
 
-        if ($data) {
-            Referrals::attach($data['requests']);
-        }
-        $officers = People::names($data ? $data['requests']->pluck('requested_by')->filter() : []);
+            // The chart: type => [severity => count], the types with most open hazards first.
+            $byType = $open->groupBy('hazard_type')
+                ->map(fn ($rows) => $rows->pluck('total', 'severity_level')->map(fn ($n) => (int) $n)->all())
+                ->sortByDesc(fn ($bySeverity) => array_sum($bySeverity));
 
-        return view('inspector.dashboard', compact('data', 'error', 'cases', 'officers'));
+            return [
+                'critical' => (int) $open->where('severity_level', 'Critical')->sum('total'),
+                'upcoming' => $db->table('inspection_schedule')->where('inspector_id', $me)
+                    ->whereIn('status', ['Scheduled', 'In Progress'])->count(),
+                'byType' => $byType->all(),
+            ];
+        });
+
+        return view('inspector.dashboard', ['data' => $data, 'error' => $error, 'map' => HotspotController::staffMap('inspector')]);
     }
 }

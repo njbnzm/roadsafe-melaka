@@ -153,6 +153,7 @@ CREATE TABLE INVOLVED_VEHICLE (
 CREATE TABLE INVOLVED_PERSON (
     identity_id VARCHAR(30) PRIMARY KEY,
     full_name VARCHAR(150) NOT NULL,
+    ic_number VARCHAR(14),                -- MyKad 900101-04-5123; NULL when not known (e.g. a foreign witness)
     contact_info VARCHAR(50),
     description VARCHAR(500),
     vehicle_plate_number_id VARCHAR(20),  -- NULL for pedestrians and witnesses

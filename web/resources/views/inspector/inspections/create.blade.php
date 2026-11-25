@@ -1,10 +1,10 @@
 @php use Illuminate\Support\Carbon; @endphp
 <x-layouts.portal title="Schedule an inspection" heading="Schedule a road inspection" subheading="Pick a road, a date and who carries it out.">
-    <p class="-mt-3 mb-5"><a href="{{ route('inspector.inspections.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
-        <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to inspections</a></p>
+    <nav aria-label="Breadcrumb" class="-mt-1 mb-2 text-sm"><a href="{{ route('inspector.inspections.index') }}" class="font-semibold text-rs-blue underline">Inspections</a>
+        <span class="text-rs-muted">/ New inspection</span></nav>
 
     @if ($errors->any())
-        <div class="notice notice-error mb-6" role="alert" tabindex="-1" id="error-summary">
+        <div class="notice notice-error mb-4" role="alert" tabindex="-1" id="error-summary">
             <x-lucide-circle-alert aria-hidden="true" />
             <div>
                 <p class="font-semibold">Nothing was saved. Fix {{ $errors->count() === 1 ? 'this' : 'these '.$errors->count() }} first:</p>
@@ -16,8 +16,8 @@
         <script>document.getElementById('error-summary').focus();</script>
     @endif
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
-        <form method="POST" action="{{ route('inspector.inspections.store') }}" class="card grid content-start gap-5 p-5" data-submitting="Scheduling..." novalidate>
+    <div class="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
+        <form method="POST" action="{{ route('inspector.inspections.store') }}" class="card grid content-start gap-3 p-4" data-submitting="Scheduling..." novalidate>
             @csrf
             <div class="field">
                 <label for="case_id">Accident case</label>
@@ -38,7 +38,7 @@
                        placeholder="Jalan Ayer Keroh, near MITC" @error('location_area') aria-invalid="true" aria-describedby="location_area-error" @enderror>
                 @error('location_area') <p id="location_area-error" class="field-error">{{ $message }}</p> @enderror
             </div>
-            <div class="grid gap-5 sm:grid-cols-2">
+            <div class="grid gap-3 sm:grid-cols-2">
                 <div class="field">
                     <label for="inspection_date">Date and time <span class="text-rs-red" aria-hidden="true">*</span></label>
                     <input id="inspection_date" name="inspection_date" type="datetime-local" required class="input"
@@ -67,11 +67,11 @@
             @if ($casesError)
                 <x-db-error :message="$casesError" />
             @elseif ($uncovered->isEmpty())
-                <p class="p-4 text-sm text-rs-muted">Every open accident case already has an inspection.</p>
+                <p class="p-3 text-sm text-rs-muted">Every open accident case already has an inspection.</p>
             @else
-                <ul class="px-4 pb-2">
+                <ul class="px-3 pb-1">
                     @foreach ($uncovered as $c)
-                        <li class="flex items-center justify-between gap-3 border-t border-rs-line py-3 first:border-t-0">
+                        <li class="flex items-center justify-between gap-3 border-t border-rs-line py-2 first:border-t-0">
                             <div class="min-w-0">
                                 <p class="font-semibold">{{ $c->case_name }}</p>
                                 <p class="text-sm text-rs-muted">{{ $c->case_id }} · opened {{ Carbon::parse($c->created_date)->format('j M') }}@if (isset($locations[$c->location_id])) · {{ $locations[$c->location_id] }}@endif</p>

@@ -8,7 +8,7 @@
     };
 @endphp
 <x-layouts.portal title="System audit trail">
-    <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold">System audit trail</h1>
             <p class="mt-1 text-rs-muted">Monitoring: <strong class="text-rs-ink">{{ $filters['action'] ?: 'All activity' }}</strong></p>
@@ -18,18 +18,17 @@
     </header>
 
     <section class="card" aria-label="Audit log">
-        <form method="GET" action="{{ route('it.audit') }}" class="flex flex-wrap items-end gap-3 p-4 sm:p-5" role="search">
+        <form method="GET" action="{{ route('it.audit') }}" class="flex flex-wrap items-end gap-2 p-2" role="search" data-autofilter>
             <div class="flex min-w-64 flex-1">
                 <label for="q" class="sr-only">Search logs</label>
                 <div class="relative flex-1">
-                    <x-lucide-search class="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-rs-muted" aria-hidden="true" />
-                    <input id="q" name="q" type="search" value="{{ $filters['q'] }}" class="input rounded-r-none pl-10" placeholder="Search logs...">
+                    <x-lucide-search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-rs-muted" aria-hidden="true" />
+                    <input id="q" name="q" type="search" value="{{ $filters['q'] }}" class="input pl-9" placeholder="Search logs...">
                 </div>
-                <button type="submit" class="btn btn-primary rounded-l-none px-3.5" aria-label="Search"><x-lucide-search aria-hidden="true" /></button>
             </div>
             <div class="field min-w-48">
                 <label for="action" class="text-sm">Monitoring</label>
-                <select id="action" name="action" class="input" data-autosubmit>
+                <select id="action" name="action" class="input">
                     <option value="">All activity</option>
                     @foreach ($data['actions'] ?? [] as $a)<option value="{{ $a }}" @selected($filters['action'] === $a)>{{ $a }}</option>@endforeach
                 </select>
@@ -42,19 +41,18 @@
         @if ($error)
             <x-db-error :message="$error" />
         @else
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-rs-line px-4 py-3 sm:px-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-rs-line px-4 py-3 sm:px-4">
                 <p class="flex items-center gap-2 text-sm text-rs-muted"><x-lucide-info class="size-4" aria-hidden="true" />
                     Showing <strong class="text-rs-ink tabular-nums">{{ number_format($data['entries']->total()) }}</strong> log {{ Str::plural('entry', $data['entries']->total()) }}</p>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('it.audit.export', array_filter($filters)) }}" class="btn btn-outline btn-sm"><x-lucide-download aria-hidden="true" />Export</a>
-                    <button type="button" class="btn btn-outline btn-sm" data-compact-toggle="audit-table" aria-pressed="false"><x-lucide-minimize-2 aria-hidden="true" />Compact</button>
                 </div>
             </div>
 
             @if ($data['entries']->isEmpty())
-                <p class="border-t border-rs-line p-8 text-center text-rs-muted">No log entries match.</p>
+                <p class="border-t border-rs-line p-4 text-center text-rs-muted">No log entries match.</p>
             @else
-                <div class="table-wrap max-h-[640px] overflow-y-auto border-t border-rs-line">
+                <div class="table-wrap max-h-[calc(100dvh-20rem)] min-h-64 overflow-y-auto border-t border-rs-line">
                     <table class="data-table" id="audit-table">
                         <caption class="sr-only">Audit log, newest first</caption>
                         <thead class="sticky top-0 z-10">

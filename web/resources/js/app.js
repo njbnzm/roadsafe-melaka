@@ -139,7 +139,7 @@ function initPickMaps() {
     });
 }
 
-/* Hotspot map: AI risk zones as circles; on the staff map, accidents, hazards and patrols as switchable layers. */
+/* Hotspot map: AI risk zones as circles; on the staff map, accidents, hazards and planned work as switchable layers. */
 const RISK_COLOURS = { Critical: '#b3261e', High: '#c2410c', Medium: '#dca604', Low: '#15803d' };
 
 function popup(item) {
@@ -200,12 +200,13 @@ function initHotspotMap() {
             html: '<span style="display:block;width:16px;height:16px;border-radius:3px;background:#f2b705;border:2px solid #13294b"></span>',
             iconSize: [16, 16],
         });
-        const patrols = L.layerGroup((data.patrols ?? []).map((p) => L.marker([p.lat, p.lng], { icon: square, title: p.title })
+        // The viewer's own planned work: patrols for police, scheduled inspections for road inspectors.
+        const planned = L.layerGroup((data.planned ?? []).map((p) => L.marker([p.lat, p.lng], { icon: square, title: p.title })
             .bindPopup(popup(p)))).addTo(map);
 
         L.control.layers(null, {
-            'AI risk zones': zones, 'Accidents, last 12 months': accidents, 'Open hazards': hazards, 'Planned patrols': patrols,
-        }, { collapsed: window.innerWidth < 640 }).addTo(map); // folded on phones so it does not cover the map
+            'AI risk zones': zones, 'Accidents, last 12 months': accidents, 'Open hazards': hazards, [data.plannedLabel ?? 'Planned work']: planned,
+        }, { collapsed: el.offsetWidth < 640 }).addTo(map); // folded on small maps so it does not cover them
     }
 
     const points = data.zones.map((z) => [z.lat, z.lng]);
@@ -326,39 +327,24 @@ function initPasswordToggles() {
 }
 
 /*
- * Password strength: one point each for length (8+), mixed case, a number and a symbol,
- * with a bonus for 12+ characters. It guides the person while they type; the server still
- * enforces the minimum (8 characters, mixed case, a number).
+ * Password checklist: each rule turns green as the person types. The same rules are enforced
+ * by the server (AuthController), so the list never promises less than what is checked.
  */
-function initStrengthMeters() {
-    const levels = [
-        { label: 'Too weak', colour: '#b3261e' },
-        { label: 'Weak', colour: '#c2410c' },
-        { label: 'Fair', colour: '#dca604' },
-        { label: 'Good', colour: '#15803d' },
-        { label: 'Strong', colour: '#15803d' },
-    ];
-    document.querySelectorAll('[data-strength-input]').forEach((input) => {
-        const meter = document.getElementById(input.dataset.strengthInput);
-        const bars = meter.querySelectorAll('[data-strength-bar]');
-        const label = meter.querySelector('[data-strength-label]');
-        const update = () => {
-            const v = input.value;
-            meter.hidden = v.length === 0;
-            const checks = {
-                length: v.length >= 8,
-                case: /[a-z]/.test(v) && /[A-Z]/.test(v),
-                number: /\d/.test(v),
-                symbol: /[^A-Za-z0-9]/.test(v),
-            };
-            let score = Object.values(checks).filter(Boolean).length;
-            if (!checks.length) score = Math.min(score, 1);
-            if (v.length >= 12 && score >= 3) score = 4;
-            const level = levels[score];
-            bars.forEach((bar, i) => { bar.style.background = i < score ? level.colour : ''; });
-            label.textContent = level.label;
-            label.style.color = level.colour;
-        };
+function initPasswordRules() {
+    const tests = {
+        length: (v) => v.length >= 8,
+        upper: (v) => /[A-Z]/.test(v),
+        lower: (v) => /[a-z]/.test(v),
+        number: (v) => /\d/.test(v),
+        symbol: (v) => /[^A-Za-z0-9]/.test(v),
+    };
+    document.querySelectorAll('[data-rules-input]').forEach((input) => {
+        const list = document.getElementById(input.dataset.rulesInput);
+        const update = () => list.querySelectorAll('[data-rule]').forEach((item) => {
+            const met = tests[item.dataset.rule](input.value);
+            item.dataset.met = String(met);
+            item.querySelector('[data-rule-state]').textContent = met ? 'done' : 'not yet';
+        });
         input.addEventListener('input', update);
         update();
     });
@@ -374,11 +360,11 @@ function initIcInputs() {
     });
 }
 
-/* Mobile number: digits only, one dash after the prefix as the person types (012-3456789). */
+/* Mobile number: digits only, up to 15, one dash after the prefix as the person types (012-3456789). */
 function initPhoneInputs() {
     document.querySelectorAll('[data-phone-input]').forEach((input) => {
         input.addEventListener('input', () => {
-            const d = input.value.replace(/\D/g, '').slice(0, 11);
+            const d = input.value.replace(/\D/g, '').slice(0, 15);
             input.value = d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d;
         });
     });
@@ -405,31 +391,83 @@ function initAuthSwitch() {
     }));
 }
 
-/* Audit table: compact rows, remembered on this device. */
-function initCompactToggles() {
-    document.querySelectorAll('[data-compact-toggle]').forEach((button) => {
-        const table = document.getElementById(button.dataset.compactToggle);
-        if (!table) return;
-        const set = (on) => {
-            table.classList.toggle('is-compact', on);
-            button.setAttribute('aria-pressed', String(on));
-        };
-        try { set(localStorage.getItem('rs-compact') === '1'); } catch { /* storage blocked: default view */ }
-        button.addEventListener('click', () => {
-            const on = button.getAttribute('aria-pressed') !== 'true';
-            set(on);
-            try { localStorage.setItem('rs-compact', on ? '1' : '0'); } catch { /* not remembered */ }
+/*
+ * Filter forms update as soon as a choice changes: no Filter button to press.
+ * Dropdowns and dates submit on change; search boxes submit on Enter or after a short pause,
+ * and the caret goes back into the box when the page reloads.
+ */
+function initAutoFilter() {
+    const KEY = 'rs-refocus';
+    document.querySelectorAll('form[data-autofilter]').forEach((form) => {
+        form.addEventListener('change', (e) => {
+            if (e.target.matches('select, input[type="date"], input[type="checkbox"], input[type="radio"]')) form.requestSubmit();
         });
+        form.querySelectorAll('input[type="search"], input[type="text"]').forEach((input) => {
+            let timer;
+            const send = () => {
+                try { sessionStorage.setItem(KEY, input.id); } catch { /* caret not restored */ }
+                form.requestSubmit();
+            };
+            input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(send, 700); });
+            input.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                clearTimeout(timer);
+                send();
+            });
+        });
+    });
+    let id = null;
+    try { id = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
+    const input = id && document.getElementById(id);
+    if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+}
+
+/*
+ * Every form that changes data asks first, in one shared dialog. The question comes from
+ * data-confirm on the form, or from the button that was pressed ("Verify report?").
+ * Sign in, sign out and filters (GET) are not asked.
+ */
+function initConfirm() {
+    const dialog = document.getElementById('confirm-dialog');
+    if (!dialog) return;
+    const title = dialog.querySelector('[data-confirm-title]');
+    const detail = dialog.querySelector('[data-confirm-detail]');
+    const ok = dialog.querySelector('[data-confirm-ok]');
+    const text = (el) => (el?.querySelector('[data-label]') ?? el)?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+    let pending = null;
+
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (form.method !== 'post' || 'noConfirm' in form.dataset) return;
+        if (form.dataset.confirmed === '1') {
+            delete form.dataset.confirmed;
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const submitter = e.submitter;
+        const action = text(submitter) || 'Save';
+        title.textContent = form.dataset.confirm || `${action}?`;
+        detail.textContent = form.dataset.confirmDetail || 'Check the details first. This is saved straight away.';
+        ok.textContent = action;
+        ok.className = `btn ${submitter?.classList.contains('btn-danger') ? 'btn-danger' : 'btn-primary'}`;
+        pending = { form, submitter };
+        dialog.showModal();
+    }, true);
+
+    ok.addEventListener('click', () => {
+        const { form, submitter } = pending;
+        dialog.close();
+        form.dataset.confirmed = '1';
+        form.requestSubmit(submitter?.form === form ? submitter : undefined);
     });
 }
 
 /* Mobile navigation toggle. */
-function initAutoSubmit() {
-  document.querySelectorAll('select[data-autosubmit]').forEach((select) => {
-    select.addEventListener('change', () => select.form.requestSubmit());
-  });
-}
-
 function initNavToggle() {
     document.querySelectorAll('[data-nav-toggle]').forEach((button) => {
         const target = document.getElementById(button.getAttribute('aria-controls'));
@@ -451,11 +489,11 @@ initGeolocateButtons();
 initFillFromSelect();
 initRoleFields();
 initPasswordToggles();
-initStrengthMeters();
+initPasswordRules();
 initIcInputs();
 initPhoneInputs();
 initAuthSwitch();
-initCompactToggles();
 initNavToggle();
 initPickMaps();
-initAutoSubmit();
+initAutoFilter();
+initConfirm();
