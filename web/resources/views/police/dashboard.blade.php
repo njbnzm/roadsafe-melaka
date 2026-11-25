@@ -1,128 +1,65 @@
+@php use Illuminate\Support\Carbon; @endphp
 <x-layouts.portal title="Police dashboard" heading="Dashboard" :subheading="'Melaka · '.now()->format('l, j F Y')">
-    {{-- Summary row. Each figure names the database it comes from, which is the point of this system. --}}
-    <section aria-label="Summary" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="card p-4">
-            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">Reports to verify
-                <x-lucide-inbox class="size-5 text-rs-amber-ink" aria-hidden="true" /></p>
-            @if ($reportsError)
-                <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
-            @else
-                <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $reports['pending'] }}</p>
-                <p class="text-sm text-rs-muted">{{ $reports['today'] }} sent today</p>
-            @endif
-        </div>
-        <div class="card p-4">
-            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">My open cases
-                <x-lucide-folder-open class="size-5 text-rs-blue" aria-hidden="true" /></p>
-            @if ($casesError)
-                <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
-            @else
-                <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $cases['open'] }}</p>
-                <p class="text-sm text-rs-muted">{{ $cases['awaitingEvidence'] }} waiting for evidence ·
-                    <a href="{{ route('police.cases.index') }}" class="font-semibold text-rs-blue underline">view</a></p>
-            @endif
-        </div>
-        <div class="card p-4">
-            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">Patrols, next 14 days
-                <x-lucide-car class="size-5 text-rs-green" aria-hidden="true" /></p>
-            @if ($patrolsError)
-                <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
-            @else
-                <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $patrols->count() }}</p>
-                <p class="text-sm text-rs-muted">{{ $patrols->where('status', 'Ongoing')->count() }} under way now</p>
-            @endif
-        </div>
-        <div class="card p-4">
-            <p class="flex items-center justify-between text-sm font-semibold text-rs-muted">High-risk zones
-                <x-lucide-flame class="size-5 text-rs-red" aria-hidden="true" /></p>
-            @if ($hotspotsError)
-                <p class="mt-2 text-sm font-semibold text-rs-red">Not available</p>
-            @elseif ($hotspots->isEmpty())
-                <p class="mt-2 text-sm font-semibold">No prediction yet</p>
-                <p class="text-sm text-rs-muted">The recurrence model has not run.</p>
-            @else
-                <p class="mt-2 font-display text-3xl font-bold tabular-nums">{{ $hotspots->whereIn('risk_level', ['High', 'Critical'])->count() }}</p>
-                <p class="text-sm text-rs-muted">From the AI recurrence model</p>
-            @endif
-        </div>
+    {{-- Summary row: one number each, and the whole tile opens the list behind it. --}}
+    @php
+        $highRisk = $map['zonesError'] ? null : $map['zones']->whereIn('risk_level', ['High', 'Critical'])->count();
+        $tiles = [
+            ['Reports to verify', 'inbox', 'text-rs-amber-ink', $reportsError ? null : $reports['pending'], route('police.reports.index')],
+            ['My open cases', 'folder-open', 'text-rs-blue', $casesError ? null : $cases['open'], route('police.cases.index')],
+            ['Enforcement, next 14 days', 'calendar-clock', 'text-rs-green', $patrolsError ? null : $patrolCount, route('police.patrols.index')],
+            ['High-risk zones', 'triangle-alert', 'text-rs-red', $highRisk, route('police.map')],
+        ];
+    @endphp
+    <section aria-label="Summary" class="grid grid-cols-2 gap-2 xl:grid-cols-4 xl:gap-3">
+        @foreach ($tiles as [$label, $icon, $colour, $value, $href])
+            <a href="{{ $href }}" class="card flex items-center justify-between gap-2 px-3 py-2 hover:border-rs-navy">
+                <span>
+                    <span class="block text-[13px] font-semibold text-rs-muted">{{ $label }}</span>
+                    @if ($value === null)
+                        <span class="block text-sm font-semibold text-rs-red">Not available</span>
+                    @else
+                        <span class="block font-display text-2xl font-bold tabular-nums">{{ $value }}</span>
+                    @endif
+                </span>
+                <x-dynamic-component :component="'lucide-'.$icon" class="size-5 shrink-0 {{ $colour }}" aria-hidden="true" />
+            </a>
+        @endforeach
     </section>
 
-    <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        {{-- The main job of this screen: the verification queue, oldest first. --}}
-        <section class="card min-w-0" aria-labelledby="queue-heading">
-            <div class="card-head">
-                <h2 id="queue-heading">Waiting for verification, oldest first</h2>
-                <a href="{{ route('police.reports.index') }}" class="text-sm font-semibold text-rs-blue underline">All reports</a>
-            </div>
-            @if ($reportsError)
-                <x-db-error :message="$reportsError" />
-            @elseif ($reports['queue']->isEmpty())
-                <p class="p-6 text-center text-rs-muted">No reports are waiting. New ones from the public appear here.</p>
-            @else
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead><tr><th scope="col">Report</th><th scope="col">Location</th><th scope="col">Type</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
-                        <tbody>
-                        @foreach ($reports['queue'] as $report)
-                            <tr>
-                                <td><span class="id">{{ $report->report_id }}</span>
-                                    <span class="block whitespace-nowrap text-xs text-rs-muted">{{ \Illuminate\Support\Carbon::parse($report->date_submitted)->diffForHumans() }}</span></td>
-                                <td class="min-w-48">{{ $report->location_description }}</td>
-                                <td class="whitespace-nowrap">{{ $report->report_type }}</td>
-                                <td class="text-right">
-                                    <a href="{{ route('police.reports.show', $report->report_id) }}" class="btn btn-outline btn-sm">Review</a>
-                                </td>
-                            </tr>
-                        @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-        </section>
+    <div class="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+        @include('hotspots._staff-map', ['height' => 'h-[360px] xl:h-[calc(100dvh-16.5rem)] xl:min-h-[340px]', 'fullRoute' => 'police.map'])
 
-        <div class="grid content-start gap-6">
-            <section class="card" aria-labelledby="risk-heading">
-                <div class="card-head"><h2 id="risk-heading">Predicted recurrence risk</h2><a href="{{ route('police.map') }}" class="text-sm font-semibold text-rs-blue underline">Open map</a></div>
-                @if ($hotspotsError)
-                    <x-db-error :message="$hotspotsError" />
-                @elseif ($hotspots->isEmpty())
-                    <p class="p-4 text-sm text-rs-muted">The prediction has not run yet. Once it does,
-                        the roads most likely to see another accident are listed here.</p>
+        <div class="grid content-start gap-3">
+            <section class="card" aria-labelledby="types-heading">
+                <div class="card-head"><h2 id="types-heading">Accidents by type</h2><span class="source-tag">Verified, last 12 months</span></div>
+                @if ($reportsError)
+                    <x-db-error :message="$reportsError" />
+                @elseif ($reports['byType']->isEmpty())
+                    <p class="p-3 text-sm text-rs-muted">No verified accidents in the last 12 months.</p>
                 @else
-                    <ul class="px-4 pb-3">
-                        @foreach ($hotspots as $zone)
-                            <li class="border-t border-rs-line py-3 first:border-t-0">
-                                <div class="flex justify-between gap-2 text-sm">
-                                    <span>{{ $zone->zone_label }}</span>
-                                    <span class="font-semibold tabular-nums">{{ round($zone->risk_score * 100) }}% · {{ $zone->risk_level }}</span>
-                                </div>
-                                <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-rs-canvas" aria-hidden="true">
-                                    <div @class(['h-full rounded-full', 'bg-rs-red' => $zone->risk_level === 'Critical', 'bg-rs-orange' => $zone->risk_level === 'High',
-                                        'bg-rs-amber' => $zone->risk_level === 'Medium', 'bg-rs-green' => $zone->risk_level === 'Low'])
-                                         style="width: {{ round($zone->risk_score * 100) }}%"></div>
-                                </div>
-                            </li>
-                        @endforeach
-                    </ul>
+                    <x-bar-chart :rows="$reports['byType']->all()" class="px-3 py-2" />
                 @endif
             </section>
 
             <section class="card" aria-labelledby="patrol-heading">
-                <div class="card-head"><h2 id="patrol-heading">Coming up: patrols and roadblocks</h2><a href="{{ route('police.patrols.index') }}" class="text-sm font-semibold text-rs-blue underline">All patrols</a></div>
+                <div class="card-head"><h2 id="patrol-heading">Enforcement, next 14 days</h2><a href="{{ route('police.patrols.index') }}" class="text-sm font-semibold text-rs-blue underline">All</a></div>
                 @if ($patrolsError)
                     <x-db-error :message="$patrolsError" />
                 @elseif ($patrols->isEmpty())
-                    <p class="p-4 text-sm text-rs-muted">Nothing planned for the next 14 days.</p>
+                    <p class="p-3 text-sm text-rs-muted">Nothing planned for the next 14 days.</p>
                 @else
-                    <ul class="px-4 pb-3">
+                    <ul class="row-list">
                         @foreach ($patrols as $patrol)
-                            <li class="border-t border-rs-line py-3 first:border-t-0">
-                                <div class="flex items-start justify-between gap-2">
-                                    <a href="{{ route('police.patrols.show', $patrol->activity_id) }}" class="font-semibold text-rs-blue underline">{{ $patrol->activity_name }}</a>
+                            <li>
+                                <span class="min-w-0">
+                                    <span class="block truncate font-semibold">{{ $patrol->activity_name }}</span>
+                                    <span class="block text-xs text-rs-muted">{{ Carbon::parse($patrol->start_time)->format('D j M, g:i a') }}
+                                        · {{ $planners[$patrol->assigned_by_traffic_police_id] ?? $patrol->assigned_by_traffic_police_id }}</span>
+                                </span>
+                                <span class="flex shrink-0 items-center gap-2">
                                     <x-status-badge :status="$patrol->status" />
-                                </div>
-                                <p class="text-sm text-rs-muted">{{ \Illuminate\Support\Carbon::parse($patrol->start_time)->format('D j M, g:i a') }}
-                                    · planned by {{ $planners[$patrol->assigned_by_traffic_police_id] ?? $patrol->assigned_by_traffic_police_id }}</p>
+                                    <x-open-button :href="route('police.patrols.show', $patrol->activity_id)" :label="$patrol->activity_name" />
+                                </span>
                             </li>
                         @endforeach
                     </ul>

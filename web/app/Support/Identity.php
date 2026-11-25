@@ -16,8 +16,9 @@ class Identity
     ];
 
     public const IC_PATTERN = '/^\d{6}-\d{2}-\d{4}$/';
-    /** Malaysian mobile numbers, stored with one dash after the prefix: 012-3456789 or 011-23456789. */
-    public const PHONE_PATTERN = '/^01\d-\d{7,8}$/';
+    /** Mobile numbers of 10 to 15 digits, stored with one dash after the prefix: 012-3456789. */
+    public const PHONE_PATTERN = '/^\d{3}-\d{7,12}$/';
+    public const PHONE_MAX = 16; // 15 digits and the dash
     public const NAME_PATTERN = "/^[\\pL\\s'.@\\/-]+$/u";
 
     /** Accepts 900101045123 or 900101-04-5123 and returns 900101-04-5123. */
@@ -30,12 +31,12 @@ class Identity
             : trim((string) $value);
     }
 
-    /** Accepts 0123456789, 012 345 6789 or 012-3456789 and returns 012-3456789. */
+    /** Accepts 0123456789, 012 345 6789 or 012-3456789 (up to 15 digits) and returns 012-3456789. */
     public static function normalisePhone(?string $value): string
     {
         $digits = preg_replace('/\D/', '', (string) $value);
 
-        return preg_match('/^01\d{8,9}$/', $digits) ? substr($digits, 0, 3).'-'.substr($digits, 3) : trim((string) $value);
+        return preg_match('/^\d{10,15}$/', $digits) ? substr($digits, 0, 3).'-'.substr($digits, 3) : trim((string) $value);
     }
 
     /** The first six digits of a MyKad are the birth date (YYMMDD); reject impossible dates like 991345. */

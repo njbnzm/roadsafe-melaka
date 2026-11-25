@@ -8,10 +8,10 @@
 @endphp
 <x-layouts.portal :title="$inspection->schedule_id" :heading="$inspection->location_area"
                   :subheading="$inspection->schedule_id.' · '.($requested ? 'requested '.$when->format('j M Y') : $when->format('D j M Y, g:i a').' · '.($names[$inspection->inspector_id] ?? ''))">
-    <p class="-mt-3 mb-5"><a href="{{ route('inspector.inspections.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
-        <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to inspections</a></p>
+    <nav aria-label="Breadcrumb" class="-mt-1 mb-2 text-sm"><a href="{{ route('inspector.inspections.index') }}" class="font-semibold text-rs-blue underline">Inspections</a>
+        <span class="text-rs-muted">/ {{ $inspection->schedule_id }}</span></nav>
 
-    <section class="card mb-6 flex flex-wrap items-center justify-between gap-4 p-4" aria-labelledby="status-heading">
+    <section class="card mb-4 flex flex-wrap items-center justify-between gap-3 p-4" aria-labelledby="status-heading">
         <div>
             <h2 id="status-heading" class="text-sm font-semibold text-rs-muted">Status</h2>
             <div class="mt-1.5 flex flex-wrap items-center gap-3">
@@ -41,14 +41,14 @@
     </section>
 
     @if ($inspection->request_note)
-        <section class="card mb-6 border-l-4 border-l-rs-amber p-4" aria-labelledby="request-heading">
+        <section class="card mb-4 border-l-4 border-l-rs-amber p-4" aria-labelledby="request-heading">
             <h2 id="request-heading" class="text-sm font-semibold text-rs-muted">Request from traffic police</h2>
             <p class="mt-1 [overflow-wrap:anywhere]">"{{ $inspection->request_note }}"</p>
             <p class="mt-1 text-sm text-rs-muted">{{ $names[$inspection->requested_by] ?? 'Traffic police' }}@if ($inspection->case_id), case {{ $inspection->case_id }}@endif</p>
         </section>
     @endif
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+    <div class="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <section class="card min-w-0 self-start" aria-labelledby="hazards-heading">
             <div class="card-head">
                 <h2 id="hazards-heading">Hazards found</h2>
@@ -57,7 +57,7 @@
                 @endif
             </div>
             @if ($hazards->isEmpty())
-                <p class="p-4 text-sm text-rs-muted">
+                <p class="p-3 text-sm text-rs-muted">
                     @if ($requested) Take the request and book a date first.
                     @elseif ($inspection->status === 'Scheduled') Start the inspection on site to record hazards here.
                     @elseif ($inspection->status === 'Cancelled') This inspection was cancelled.
@@ -65,10 +65,10 @@
                     @endif
                 </p>
             @else
-                <ul class="px-4 pb-2">
+                <ul class="px-3 pb-1">
                     @foreach ($hazards as $h)
                         @php($hazardActions = $actions->get($h->hazard_id, collect()))
-                        <li id="hazard-{{ $h->hazard_id }}" class="scroll-mt-20 border-t border-rs-line py-4 first:border-t-0">
+                        <li id="hazard-{{ $h->hazard_id }}" class="scroll-mt-20 border-t border-rs-line py-2 first:border-t-0">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="font-semibold">{{ $h->hazard_type }} <span class="font-normal text-rs-muted">· {{ $h->hazard_id }}</span></p>
@@ -105,11 +105,11 @@
             @endif
         </section>
 
-        <div class="grid content-start gap-6">
+        <div class="grid content-start gap-3">
             <section class="card overflow-hidden" aria-labelledby="case-heading">
                 <div class="card-head"><h2 id="case-heading">{{ $inspection->case_id ? 'Accident case' : 'Routine check' }}</h2></div>
                 @if (! $inspection->case_id)
-                    <p class="p-4 text-sm text-rs-muted">Not linked to an accident case.</p>
+                    <p class="p-3 text-sm text-rs-muted">Not linked to an accident case.</p>
                 @elseif ($caseError)
                     <x-db-error :message="$caseError" />
                 @elseif ($case)
@@ -129,9 +129,9 @@
 
     @if ($canRecord)
         <x-dialog id="hazard-dialog" title="Record a hazard at {{ $inspection->location_area }}" bag="hazard">
-            <form method="POST" action="{{ route('inspector.inspections.hazards', $inspection->schedule_id) }}" enctype="multipart/form-data" class="grid gap-4 p-5" data-submitting="Saving...">
+            <form method="POST" action="{{ route('inspector.inspections.hazards', $inspection->schedule_id) }}" enctype="multipart/form-data" class="grid gap-3 p-4" data-submitting="Saving...">
                 @csrf
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-3 sm:grid-cols-2">
                     <div class="field">
                         <label for="hazard_type">Hazard</label>
                         <select id="hazard_type" name="hazard_type" autofocus class="input">
@@ -183,7 +183,7 @@
 
     @foreach ($hazards as $h)
         <x-dialog id="action-dialog-{{ $h->hazard_id }}" title="Maintenance request: {{ $h->hazard_type }} ({{ $h->severity_level }})" :bag="'action-'.$h->hazard_id">
-            <form method="POST" action="{{ route('inspector.hazards.actions', $h->hazard_id) }}" class="grid gap-4 p-5" data-submitting="Sending...">
+            <form method="POST" action="{{ route('inspector.hazards.actions', $h->hazard_id) }}" class="grid gap-3 p-4" data-submitting="Sending...">
                 @csrf
                 <div class="field">
                     <label for="details-{{ $h->hazard_id }}">Repair needed <span class="text-rs-red" aria-hidden="true">*</span></label>
@@ -193,7 +193,7 @@
                     @error('action_details', 'action-'.$h->hazard_id) <p id="details-{{ $h->hazard_id }}-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
                 @php($bag = $errors->getBag('action-'.$h->hazard_id))
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-3 sm:grid-cols-2">
                     <div class="field sm:col-span-2">
                         <label for="agency-{{ $h->hazard_id }}">Agency responsible</label>
                         <select id="agency-{{ $h->hazard_id }}" name="assigned_agency" class="input">
@@ -218,7 +218,7 @@
 
     @if ($requested)
         <x-dialog id="accept-dialog" title="Take {{ $inspection->schedule_id }}" bag="accept">
-            <form method="POST" action="{{ route('inspector.inspections.accept', $inspection->schedule_id) }}" class="grid gap-4 p-5" data-submitting="Saving...">
+            <form method="POST" action="{{ route('inspector.inspections.accept', $inspection->schedule_id) }}" class="grid gap-3 p-4" data-submitting="Saving...">
                 @csrf
                 <div class="field">
                     <label for="accept-date">When will you inspect?</label>
@@ -238,7 +238,7 @@
 
     @if (in_array('Cancelled', $next, true))
         <x-dialog id="cancel-dialog" title="Cancel {{ $inspection->schedule_id }}?">
-            <form method="POST" action="{{ route('inspector.inspections.status', $inspection->schedule_id) }}" class="grid gap-4 p-5" data-submitting="Cancelling...">
+            <form method="POST" action="{{ route('inspector.inspections.status', $inspection->schedule_id) }}" class="grid gap-3 p-4" data-submitting="Cancelling...">
                 @csrf
                 <input type="hidden" name="status" value="Cancelled">
                 <p>A cancelled inspection cannot be restarted. Schedule a new one if the road still needs checking.</p>

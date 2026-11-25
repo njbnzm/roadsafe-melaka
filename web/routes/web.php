@@ -32,7 +32,10 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::middleware(['auth', 'role:public'])->group(function () {
     Route::get('/reports/new', [ReportController::class, 'create'])->name('reports.create');
     Route::post('/reports', [ReportController::class, 'store'])->name('reports.store');
+    Route::get('/dashboard', [ReportController::class, 'dashboard'])->name('reports.dashboard');
     Route::get('/my-reports', [ReportController::class, 'mine'])->name('reports.mine');
+    Route::get('/my-reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+    Route::get('/my-reports/media/{evidence}', [ReportController::class, 'media'])->name('reports.media');
 });
 
 // Traffic police: verify reports and open cases (DFD 2.0 to 3.0)

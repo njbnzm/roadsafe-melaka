@@ -35,8 +35,9 @@ class ReportPhotoTest extends TestCase
             ],
         ]);
 
-        $response->assertRedirect(route('reports.mine'));
         $report = DB::connection('reports')->table('ACCIDENT_REPORT')->where('user_id', $user->user_id)->orderByDesc('report_id')->first();
+        // After sending, the person lands on their new report, read-only.
+        $response->assertRedirect(route('reports.show', $report->report_id));
         // The reporter's name and phone come from the signed-in account, not the form.
         $this->assertSame($user->full_name, $report->reporter_name);
 

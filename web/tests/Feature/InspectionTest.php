@@ -112,7 +112,13 @@ class InspectionTest extends TestCase
     public function test_lists(): void
     {
         $inspector = $this->inspector();
-        $this->actingAs($inspector)->get(route('inspector.inspections.index', ['view' => 'all', 'who' => 'all']))->assertOk()->assertSee('Show only mine')->assertSee('SCH00');
+        // An inspector sees only their own inspections, never another inspector's.
+        $others = DB::connection('inspections')->table('inspection_schedule')->where('inspector_id', '<>', $inspector->user_id)->value('schedule_id');
+        $this->actingAs($inspector)->get(route('inspector.inspections.index', ['status' => 'Completed']))->assertOk()->assertSee('data-autofilter', false)
+            ->assertSee('SCH00')->assertDontSee($others)->assertDontSee('name="who"', false);
+        // Statuses are separate choices in one dropdown; old view=requests links still open the requests.
+        $this->actingAs($inspector)->get(route('inspector.inspections.index', ['status' => 'Completed']))->assertOk()->assertDontSee('>Scheduled</span>', false);
+        $this->actingAs($inspector)->get(route('inspector.inspections.index', ['view' => 'requests']))->assertOk()->assertSee('Traffic police refer cases');
         $this->actingAs($inspector)->get(route('inspector.actions', ['status' => 'all']))->assertOk()->assertSee('ACT00');
         $this->actingAs($inspector)->get(route('inspector.inspections.show', 'SCH9999'))->assertNotFound();
         $police = User::where('email', 'aiman.police@example.com')->firstOrFail();

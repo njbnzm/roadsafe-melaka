@@ -24,6 +24,7 @@ use Illuminate\View\View;
 class PatrolController extends Controller
 {
     public const TYPES = ['Patrol', 'Roadblock', 'Speed trap', 'Awareness campaign'];
+    public const STATUSES = ['Planned', 'Ongoing', 'Completed', 'Cancelled'];
     public const CREW_ROLES = ['Team leader', 'Officer'];
 
     /** Which status a patrol can move to from each status. */
@@ -36,22 +37,20 @@ class PatrolController extends Controller
 
     public function index(Request $request): View
     {
-        $view = in_array($request->query('view'), ['upcoming', 'past', 'all'], true) ? $request->query('view') : 'upcoming';
+        // One status at a time, or every status. Planned and Ongoing are listed soonest first; the rest newest first.
+        $status = in_array($request->query('status'), self::STATUSES, true) ? $request->query('status') : null;
         $type = in_array($request->query('type'), self::TYPES, true) ? $request->query('type') : null;
 
-        [$patrols, $error] = Databases::attempt('enforcement', function ($db) use ($view, $type) {
+        [$patrols, $error] = Databases::attempt('enforcement', function ($db) use ($status, $type) {
             $query = $db->table('enforcement_activity as a')
                 ->leftJoin('traffic_violation as v', 'v.activity_id', '=', 'a.activity_id')
                 ->groupBy('a.activity_id')
                 ->select(['a.*', DB::raw('COUNT(v.violation_id) as violations')]);
 
-            if ($view === 'upcoming') {
-                $query->whereIn('a.status', ['Planned', 'Ongoing'])->orderBy('a.start_time');
-            } elseif ($view === 'past') {
-                $query->whereIn('a.status', ['Completed', 'Cancelled'])->orderByDesc('a.start_time');
-            } else {
-                $query->orderByDesc('a.start_time');
+            if ($status) {
+                $query->where('a.status', $status);
             }
+            in_array($status, ['Planned', 'Ongoing'], true) ? $query->orderBy('a.start_time') : $query->orderByDesc('a.start_time');
             if ($type) {
                 $query->where('a.activity_type', $type);
             }
@@ -61,7 +60,7 @@ class PatrolController extends Controller
 
         $planners = People::names($patrols ? collect($patrols->items())->pluck('assigned_by_traffic_police_id') : []);
 
-        return view('police.patrols.index', compact('patrols', 'error', 'view', 'type', 'planners'));
+        return view('police.patrols.index', compact('patrols', 'error', 'status', 'type', 'planners'));
     }
 
     public function create(): View

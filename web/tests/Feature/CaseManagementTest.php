@@ -28,7 +28,7 @@ class CaseManagementTest extends TestCase
             'report_type' => 'Vehicle collision', 'road' => 'Jalan Hang Tuah', 'district' => 'Melaka Tengah',
             'latitude' => 2.199, 'longitude' => 102.249,
             'statement' => 'Two cars collided at the traffic light, one driver hurt his arm.',
-        ])->assertRedirect(route('reports.mine'));
+        ])->assertRedirectContains('/my-reports/RPT');
         $reportId = DB::connection('reports')->table('ACCIDENT_REPORT')->where('user_id', $public->user_id)->max('report_id');
 
         $response = $this->actingAs($this->police())->post(route('police.reports.verify', $reportId), ['case_name' => 'Collision at Jalan Hang Tuah']);
@@ -67,10 +67,26 @@ class CaseManagementTest extends TestCase
         ])->assertSessionHasErrors('vehicle_plate_number_id', null, 'vehicle');
 
         $this->actingAs($police)->post(route('police.cases.people', $caseId), [
-            'full_name' => 'Test Driver', 'person_role_id' => 'PRL0001', 'injury_status_id' => 'INJ0002',
+            'full_name' => 'Test Driver', 'ic_number' => '850612045511', 'person_role_id' => 'PRL0001', 'injury_status_id' => 'INJ0002',
             'legal_status_id' => 'LGS0001', 'vehicle_plate_number_id' => $plate,
         ])->assertSessionHasNoErrors();
         $personId = $cases->table('INVOLVED_PERSON')->where('case_id', $caseId)->value('identity_id');
+        $this->assertSame('850612-04-5511', $cases->table('INVOLVED_PERSON')->where('identity_id', $personId)->value('ic_number'));
+
+        // Edit the person: IC, injury and notes; a bad IC reopens that person's dialog with the error.
+        $this->actingAs($police)->patch(route('police.cases.people.update', [$caseId, $personId]), [
+            'edited_id' => $personId, 'ic_number' => '12345', 'injury_status_id' => 'INJ0003', 'legal_status_id' => 'LGS0001',
+        ])->assertSessionHasErrors('ic_number', null, 'editPerson');
+        $this->actingAs($police)->patch(route('police.cases.people.update', [$caseId, $personId]), [
+            'edited_id' => $personId, 'ic_number' => '850612-04-5512', 'injury_status_id' => 'INJ0003', 'legal_status_id' => 'LGS0001',
+            'description' => 'Taken to Hospital Melaka',
+        ])->assertSessionHas('success');
+        $edited = $cases->table('INVOLVED_PERSON')->where('identity_id', $personId)->first();
+        $this->assertSame(['850612-04-5512', 'INJ0003', 'Taken to Hospital Melaka'], [$edited->ic_number, $edited->injury_status_id, $edited->description]);
+        $this->actingAs($police)->get(route('police.cases.show', $caseId))->assertOk()
+            ->assertSee('850612-04-5512')->assertSee('Edit<span class="sr-only"> Test Driver', false)->assertSee('id="log-heading"', false)
+            // Officers are added from a dropdown, one at a time; statements and evidence open from an Open button.
+            ->assertSee('Assigned officers')->assertSee('<select id="add-officer" name="officer_ids[]"', false)->assertDontSee('type="checkbox" name="officer_ids[]"', false);
 
         $this->actingAs($police)->post(route('police.cases.statements', $caseId), [
             'identity_id' => $personId, 'statement_type' => 'Driver statement',
@@ -91,6 +107,8 @@ class CaseManagementTest extends TestCase
         ])->assertSessionHasErrors('file', null, 'evidence');
 
         // Add an assisting officer, who must be a police user in the User database.
+        $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => ['']])
+            ->assertSessionHasErrors('officer_ids', null, 'officer');
         $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => [$this->uid('kumaran.inspector')]])
             ->assertSessionHasErrors('officer_ids', null, 'officer');
         $this->actingAs($police)->post(route('police.cases.officers', $caseId), ['officer_ids' => [$this->uid('daniel.police'), $this->uid('aisyah.police')]])

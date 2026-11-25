@@ -4,7 +4,7 @@
         <div class="lane-line mt-3" aria-hidden="true"></div>
         <p class="mt-4">{{ $exception->getMessage() ?: 'Your role does not include this page.' }}
             @auth You are signed in as {{ auth()->user()->full_name }} ({{ auth()->user()->roleLabel() }}). @endauth</p>
-        <div class="mt-6 flex flex-wrap gap-3">
+        <div class="mt-4 flex flex-wrap gap-3">
             @auth
                 <a href="{{ route(auth()->user()->homeRoute()) }}" class="btn btn-primary">Go to my page</a>
             @else

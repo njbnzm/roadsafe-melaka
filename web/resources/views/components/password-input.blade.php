@@ -1,20 +1,14 @@
-@props(['id', 'name' => 'password', 'autocomplete' => 'current-password', 'describedby' => null, 'invalid' => false, 'meter' => false])
+@props(['id', 'name' => 'password', 'autocomplete' => 'current-password', 'describedby' => null, 'invalid' => false, 'rules' => null])
 
-{{-- Password field with a show/hide button. With meter, a strength bar updates as the person types. --}}
+{{-- Password field with a show/hide button. `rules` names an <x-password-rules> checklist that ticks off as the person types. --}}
+@php($described = trim($describedby.' '.$rules))
 <div class="relative">
     <input id="{{ $id }}" name="{{ $name }}" type="password" autocomplete="{{ $autocomplete }}" maxlength="72"
-           {{ $attributes->merge(['class' => 'input pr-24']) }}
-           @if ($describedby) aria-describedby="{{ $describedby }}" @endif
+           {{ $attributes->merge(['class' => 'input pr-16']) }}
+           @if ($described !== '') aria-describedby="{{ $described }}" @endif
            @if ($invalid) aria-invalid="true" @endif
-           @if ($meter) data-strength-input="{{ $id }}-strength" @endif>
-    <button type="button" class="absolute inset-y-0 right-0 my-1 mr-1 rounded-md px-3 text-sm font-semibold text-rs-navy hover:bg-rs-canvas"
+           @if ($rules) data-rules-input="{{ $rules }}" @endif>
+    {{-- 4px inside a 6px field: 2px corners. --}}
+    <button type="button" class="absolute inset-y-1 right-1 rounded-nested px-2.5 text-[13px] font-semibold text-rs-navy hover:bg-rs-canvas"
             data-toggle-password="{{ $id }}" aria-controls="{{ $id }}" aria-pressed="false">Show</button>
 </div>
-@if ($meter)
-    <div id="{{ $id }}-strength" class="mt-2 flex items-center gap-3" data-strength-meter hidden>
-        <div class="flex h-2 flex-1 gap-1" aria-hidden="true">
-            @for ($i = 1; $i <= 4; $i++)<span class="flex-1 rounded-full bg-rs-line" data-strength-bar></span>@endfor
-        </div>
-        <span class="w-20 text-right text-sm font-semibold" data-strength-label aria-live="polite"></span>
-    </div>
-@endif

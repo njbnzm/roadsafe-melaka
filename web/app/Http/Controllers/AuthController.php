@@ -33,15 +33,15 @@ class AuthController extends Controller
         $field = preg_match(Identity::IC_PATTERN, $ic) ? 'user_id' : (str_contains($login, '@') ? 'email' : null);
 
         if (! $field) {
-            return back()->withInput($request->only('login', 'remember'))
+            return back()->withInput($request->only('login'))
                 ->withErrors(['login' => 'Enter an email address, or a 12-digit IC number such as 900101-04-5123.']);
         }
 
         $credentials = [$field => $field === 'user_id' ? $ic : strtolower($login), 'password' => $data['password']];
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::attempt($credentials)) {
             Audit::log('Failed sign-in', 'User Management', null, 'Wrong password or unknown account for '.$login);
 
-            return back()->withInput($request->only('login', 'remember'))
+            return back()->withInput($request->only('login'))
                 ->withErrors(['login' => 'That email or IC number and password do not match an account.']);
         }
 
@@ -108,8 +108,9 @@ class AuthController extends Controller
             'full_name' => ['required', 'string', 'min:3', 'max:150', 'regex:'.Identity::NAME_PATTERN],
             'ic_number' => ['required', 'string', 'size:14', Identity::icRule(), 'unique:users.USERS,user_id'],
             'email' => ['required', 'string', 'max:150', 'email:rfc,dns', Identity::emailDomainRule(), 'unique:users.USERS,email'],
-            'phone_number' => ['required', 'string', 'max:12', 'regex:'.Identity::PHONE_PATTERN],
-            'password' => ['required', 'string', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()],
+            'phone_number' => ['required', 'string', 'max:'.Identity::PHONE_MAX, 'regex:'.Identity::PHONE_PATTERN],
+            // The same five rules the sign-up form ticks off as the person types.
+            'password' => ['required', 'string', 'max:72', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
         ], [
             'full_name.regex' => 'Use letters only in your name. Spaces and . \' / - @ are fine, e.g. Ahmad bin Ali or Rajesh a/l Kumar.',
             'full_name.min' => 'Enter your full name as on your IC.',
@@ -117,7 +118,7 @@ class AuthController extends Controller
             'ic_number.unique' => 'An account with this IC number already exists. Sign in instead.',
             'email.email' => 'Enter a real email address, for example yourname@gmail.com.',
             'email.unique' => 'An account with this email already exists. Sign in instead.',
-            'phone_number.regex' => 'Enter a Malaysian mobile number, for example 012-3456789.',
+            'phone_number.regex' => 'Enter a mobile number of 10 to 15 digits, for example 012-3456789.',
             'password.max' => 'The password can be at most 72 characters.',
         ]);
 

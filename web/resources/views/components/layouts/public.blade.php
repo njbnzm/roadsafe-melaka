@@ -9,9 +9,9 @@
 <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:font-semibold">Skip to content</a>
 
 <header class="border-b border-rs-line bg-white">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2">
         <a href="{{ route('home') }}" class="shrink-0">
-            <img src="{{ asset('images/logo.svg') }}" alt="RoadSafe Melaka, home" width="182" height="45" class="h-10 w-auto">
+            <img src="{{ asset('images/logo.svg') }}" alt="RoadSafe Melaka, home" width="182" height="45" class="h-9 w-auto">
         </a>
 
         <button type="button" class="btn btn-outline btn-sm md:hidden" data-nav-toggle aria-controls="public-nav" aria-expanded="false">
@@ -26,36 +26,26 @@
                     <li><a href="{{ route('login') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">Sign in</a></li>
                     <li><a href="{{ route('register') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">Create account</a></li>
                 @else
-                    @if (auth()->user()->roleKey() === 'public')
-                        <li><a href="{{ route('reports.mine') }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas" @if (request()->routeIs('reports.mine')) aria-current="page" @endif>My reports</a></li>
-                    @else
-                        <li><a href="{{ route(auth()->user()->homeRoute()) }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">Open {{ auth()->user()->roleLabel() }} portal</a></li>
-                    @endif
+                    <li><a href="{{ route(auth()->user()->homeRoute()) }}" class="flex min-h-11 items-center rounded-md px-3 font-semibold text-rs-navy hover:bg-rs-canvas">{{ auth()->user()->roleKey() === 'public' ? 'My dashboard' : 'Open '.auth()->user()->roleLabel().' portal' }}</a></li>
                     <li>
-                        <form method="POST" action="{{ route('logout') }}">
+                        <form method="POST" action="{{ route('logout') }}" data-no-confirm>
                             @csrf
                             <button type="submit" class="flex min-h-11 w-full items-center rounded-md px-3 font-semibold text-rs-muted hover:bg-rs-canvas hover:text-rs-ink">Sign out</button>
                         </form>
                     </li>
                 @endguest
-                {{-- One amber action per screen: the home hero and the form page already have it. --}}
-                @if (! request()->routeIs('reports.create', 'home') && (auth()->guest() || auth()->user()->roleKey() === 'public'))
-                    <li><a href="{{ route('reports.create') }}" class="btn btn-accent w-full md:w-auto"><x-lucide-siren aria-hidden="true" />Report an accident</a></li>
-                @endif
             </ul>
         </nav>
     </div>
 </header>
 
-<main id="main" class="flex-1">
+<main id="main" class="flex flex-1 flex-col">
     {{ $slot }}
 </main>
 
 <footer class="border-t border-rs-line bg-white">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-sm text-rs-muted">
-        <p>RoadSafe Melaka · BITU3923 Workshop II, Group 14, UTeM</p>
-        <p class="font-semibold text-rs-ink">Someone hurt? Call <a href="tel:999" class="text-rs-red underline">999</a> before you report.</p>
-    </div>
+    <p class="mx-auto max-w-6xl px-4 py-2.5 text-xs text-rs-muted">RoadSafe Melaka · BITU3923 Workshop II, Group 14, UTeM</p>
 </footer>
+<x-confirm />
 </body>
 </html>

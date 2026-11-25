@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
@@ -135,8 +136,73 @@ class ReportController extends Controller
         }
         Audit::log('Send report', 'Accident Reporting', $reportId, $data['report_type'].' at '.trim($data['road']));
 
-        return redirect()->route('reports.mine')
+        return redirect()->route('reports.show', $reportId)
             ->with('success', "Report {$reportId} sent. Traffic police will review it, and its status will change here.");
+    }
+
+    /**
+     * Public dashboard: how a report moves through RoadSafe, the person's own reports at a glance,
+     * and the state-wide numbers that used to sit on the home page.
+     */
+    public function dashboard(Request $request): View
+    {
+        $userId = $request->user()->user_id;
+        [$stats, $statsError] = Databases::attempt('reports', function ($db) use ($userId) {
+            $since = now()->subDays(30);
+            $districts = [];
+            foreach (HomeController::DISTRICTS as $district) {
+                $districts[$district] = $db->table('ACCIDENT_REPORT as r')
+                    ->join('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
+                    ->where('r.status', 'Verified')
+                    ->where('r.date_submitted', '>=', now()->subYear())
+                    ->where('l.location_description', 'like', '%'.$district)
+                    ->count();
+            }
+
+            return [
+                'received' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->count(),
+                'verified' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->where('status', 'Verified')->count(),
+                'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
+                'districts' => $districts,
+                'mine' => $db->table('ACCIDENT_REPORT')->where('user_id', $userId)
+                    ->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status'),
+            ];
+        });
+
+        // The hotspot map used to be its own page; it now sits on the dashboard.
+        return view('reports.dashboard', ['stats' => $stats, 'statsError' => $statsError, 'map' => HotspotController::publicMap()]);
+    }
+
+    /** One of the person's own reports, read-only: what they sent and how far it has gone. */
+    public function show(Request $request, string $reportId): View
+    {
+        $report = DB::connection('reports')->table('ACCIDENT_REPORT as r')
+            ->leftJoin('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
+            ->leftJoin('ACCIDENT_VERIFY as v', 'v.verify_id', '=', 'r.verify_id')
+            ->where('r.report_id', $reportId)
+            ->where('r.user_id', $request->user()->user_id)
+            ->first(['r.*', 'l.location_description', 'v.verification_date', 'v.case_id']);
+        abort_if(! $report, 404, "You have no report {$reportId}.");
+
+        [$media, $mediaError] = Databases::attempt('cases', fn ($db) => $db->table('CASE_EVIDENCE')
+            ->where('report_id', $reportId)->where('evidence_stage', 'Report')->orderBy('upload_date')->get(), collect());
+
+        [$case] = $report->case_id ? Databases::attempt('cases', fn ($db) => $db->table('ACCIDENT_CASE as c')
+            ->join('CASE_STATUS_LOOKUP as s', 's.case_status_id', '=', 'c.case_status_id')
+            ->where('c.case_id', $report->case_id)->first(['c.case_id', 's.case_status_name', 'c.updated_date'])) : [null];
+
+        return view('reports.show', compact('report', 'media', 'mediaError', 'case'));
+    }
+
+    /** A photo or video the person attached to their own report. */
+    public function media(Request $request, string $evidenceId): StreamedResponse
+    {
+        $item = DB::connection('cases')->table('CASE_EVIDENCE')->where('evidence_id', $evidenceId)->where('evidence_stage', 'Report')->first();
+        $owns = $item && DB::connection('reports')->table('ACCIDENT_REPORT')
+            ->where('report_id', $item->report_id)->where('user_id', $request->user()->user_id)->exists();
+        abort_unless($owns && Storage::disk('local')->exists($item->file_path), 404);
+
+        return Storage::disk('local')->response($item->file_path);
     }
 
     public function mine(Request $request): View

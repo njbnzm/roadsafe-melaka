@@ -7,10 +7,10 @@
 @endphp
 <x-layouts.portal :title="$activity->activity_id" :heading="$activity->activity_name"
                   :subheading="$activity->activity_id.' · '.$start->format('D j M Y, g:i a').' to '.$end->format('g:i a')">
-    <p class="-mt-3 mb-5"><a href="{{ route('police.patrols.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-rs-blue underline">
-        <x-lucide-arrow-left class="size-4" aria-hidden="true" />Back to patrols</a></p>
+    <nav aria-label="Breadcrumb" class="-mt-1 mb-2 text-sm"><a href="{{ route('police.patrols.index') }}" class="font-semibold text-rs-blue underline">Enforcement</a>
+        <span class="text-rs-muted">/ {{ $activity->activity_id }}</span></nav>
 
-    <section class="card mb-6 flex flex-wrap items-center justify-between gap-4 p-4" aria-labelledby="status-heading">
+    <section class="card mb-4 flex flex-wrap items-center justify-between gap-3 p-4" aria-labelledby="status-heading">
         <div>
             <h2 id="status-heading" class="text-sm font-semibold text-rs-muted">Status</h2>
             <div class="mt-1.5 flex flex-wrap items-center gap-3">
@@ -36,7 +36,7 @@
         @endif
     </section>
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+    <div class="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <section class="card min-w-0 self-start" aria-labelledby="violations-heading">
             <div class="card-head">
                 <h2 id="violations-heading">Violations recorded</h2>
@@ -45,11 +45,11 @@
                 @endif
             </div>
             @if (! $canRecord && $violations->isEmpty())
-                <p class="p-4 text-sm text-rs-muted">
+                <p class="p-3 text-sm text-rs-muted">
                     {{ $activity->status === 'Planned' ? 'Start the activity on the day to record violations here.' : 'This activity was cancelled.' }}
                 </p>
             @elseif ($violations->isEmpty())
-                <p class="p-4 text-sm text-rs-muted">No violations recorded yet.</p>
+                <p class="p-3 text-sm text-rs-muted">No violations recorded yet.</p>
             @else
                 <div class="table-wrap">
                     <table class="data-table">
@@ -70,7 +70,7 @@
             @endif
         </section>
 
-        <div class="grid content-start gap-6">
+        <div class="grid content-start gap-3">
             <section class="card overflow-hidden" aria-labelledby="where-heading">
                 <div class="card-head"><h2 id="where-heading">Location</h2></div>
                 <div data-point-map data-lat="{{ $activity->latitude }}" data-lng="{{ $activity->longitude }}" class="h-56" role="region"
@@ -82,9 +82,9 @@
 
             <section class="card" aria-labelledby="crew-heading">
                 <div class="card-head"><h2 id="crew-heading">Crew</h2></div>
-                <ul class="px-4">
+                <ul class="px-3">
                     @foreach ($crew as $member)
-                        <li class="flex items-center justify-between gap-2 border-t border-rs-line py-3 first:border-t-0">
+                        <li class="flex items-center justify-between gap-2 border-t border-rs-line py-2 first:border-t-0">
                             <div>
                                 <p class="font-semibold">{{ $names[$member->traffic_police_id] ?? $member->traffic_police_id }}</p>
                                 <p class="text-sm text-rs-muted">{{ $member->role }} · {{ $member->traffic_police_id }}</p>
@@ -124,9 +124,9 @@
 
     @if ($canRecord)
         <x-dialog id="violation-dialog" title="Record a violation during {{ $activity->activity_id }}" bag="violation">
-            <form method="POST" action="{{ route('police.patrols.violations', $activity->activity_id) }}" class="grid gap-4 p-5" data-submitting="Recording...">
+            <form method="POST" action="{{ route('police.patrols.violations', $activity->activity_id) }}" class="grid gap-3 p-4" data-submitting="Recording...">
                 @csrf
-                <fieldset class="grid gap-4 sm:grid-cols-2">
+                <fieldset class="grid gap-3 sm:grid-cols-2">
                     <legend class="mb-1 font-semibold">Person stopped</legend>
                     <div class="field sm:col-span-2">
                         <label for="offender_name">Full name <span class="text-rs-red" aria-hidden="true">*</span></label>
@@ -181,11 +181,7 @@
                            @error('violation_date', 'violation') aria-invalid="true" aria-describedby="violation_date-error" @enderror>
                     @error('violation_date', 'violation') <p id="violation_date-error" class="field-error">{{ $message }}</p> @enderror
                 </div>
-                <div class="field">
-                    <label for="violation-description">What happened</label>
-                    <input id="violation-description" name="description" type="text" maxlength="500" class="input" value="{{ old('description') }}"
-                           placeholder="e.g. 92 km/h in a 60 zone, plate MCD 4821">
-                </div>
+                <x-violation-description id="violation-description" bag="violation" placeholder="e.g. 92 km/h in a 60 zone, plate MCD 4821" />
                 <div class="flex flex-wrap justify-end gap-3">
                     <button type="button" class="btn btn-outline" data-dialog-close>Cancel</button>
                     <button type="submit" class="btn btn-primary"><span data-label>Record violation</span></button>
@@ -196,7 +192,7 @@
 
     @if (in_array('Cancelled', $next, true))
         <x-dialog id="cancel-dialog" title="Cancel {{ $activity->activity_id }}?">
-            <form method="POST" action="{{ route('police.patrols.status', $activity->activity_id) }}" class="grid gap-4 p-5" data-submitting="Cancelling...">
+            <form method="POST" action="{{ route('police.patrols.status', $activity->activity_id) }}" class="grid gap-3 p-4" data-submitting="Cancelling...">
                 @csrf
                 <input type="hidden" name="status" value="Cancelled">
                 <p>The crew will see it as cancelled. A cancelled activity cannot be restarted; plan a new one instead.</p>

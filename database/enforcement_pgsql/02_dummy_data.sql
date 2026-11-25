@@ -13,7 +13,8 @@ INSERT INTO VIOLATION_TYPE (violation_type_id, violation_name, description) VALU
     ('VLT0005', 'No seatbelt', 'Driver or front passenger not wearing a seatbelt'),
     ('VLT0006', 'Dangerous overtaking', 'Overtaking across a double line or at a blind corner'),
     ('VLT0007', 'No valid licence', 'Driving without a valid licence'),
-    ('VLT0008', 'Driving under the influence', 'Alcohol level above the legal limit');
+    ('VLT0008', 'Driving under the influence', 'Alcohol level above the legal limit'),
+    ('VLT0009', 'Others', 'Any other offence; the description says what it was');
 
 INSERT INTO ENFORCEMENT_ACTIVITY (activity_id, activity_name, activity_type, start_time, end_time, latitude, longitude, description, status, assigned_by_traffic_police_id) VALUES
     ('ENF0001', 'Patrol, Jalan Ayer Keroh', 'Patrol', '2025-12-25 08:00:00', '2025-12-25 12:00:00', 2.2667000, 102.2792150, 'Patrol at Jalan Ayer Keroh, near MITC after repeated accidents.', 'Completed', '011111-04-7499'),

@@ -2,37 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\Databases;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class HomeController extends Controller
 {
     public const DISTRICTS = ['Melaka Tengah', 'Alor Gajah', 'Jasin'];
 
-    public function __invoke(): View
+    /** The landing page has one job: get a person to report an accident or sign in. */
+    public function __invoke(Request $request): View|RedirectResponse
     {
-        [$stats, $statsError] = Databases::attempt('reports', function ($db) {
-            $since = now()->subDays(30);
-            $yearAgo = now()->subYear();
+        // Signed in already: go straight to the portal dashboard.
+        if ($request->user()) {
+            return redirect()->route($request->user()->homeRoute());
+        }
 
-            $districts = [];
-            foreach (self::DISTRICTS as $district) {
-                $districts[$district] = $db->table('ACCIDENT_REPORT as r')
-                    ->join('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-                    ->where('r.status', 'Verified')
-                    ->where('r.date_submitted', '>=', $yearAgo)
-                    ->where('l.location_description', 'like', '%'.$district)
-                    ->count();
-            }
-
-            return [
-                'received' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->count(),
-                'verified' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->where('status', 'Verified')->count(),
-                'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
-                'districts' => $districts,
-            ];
-        });
-
-        return view('home', compact('stats', 'statsError'));
+        return view('home');
     }
 }
