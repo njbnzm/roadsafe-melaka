@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureRole;
 use App\Support\Databases;
+use App\Support\HubException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -32,5 +33,11 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->view('errors.database', [
                 'database' => Databases::label($e->getConnectionName()),
             ], 503);
+        });
+        // A laptop database reached through the Hub API did not answer.
+        $exceptions->render(function (HubException $e, Request $request) {
+            report($e);
+
+            return response()->view('errors.database', ['database' => Databases::label($e->source)], 503);
         });
     })->create();

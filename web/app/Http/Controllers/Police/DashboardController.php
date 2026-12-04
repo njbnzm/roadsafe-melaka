@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Police;
 
 use App\Http\Controllers\Controller;
 use App\Support\Databases;
+use App\Support\Hub;
 use App\Support\People;
 use App\Http\Controllers\HotspotController;
 use Illuminate\Http\Request;
@@ -21,16 +22,11 @@ class DashboardController extends Controller
     {
         $officer = $request->user()->user_id;
 
-        [$reports, $reportsError] = Databases::attempt('reports', fn ($db) => [
-            'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
+        [$reports, $reportsError] = Hub::attempt('reports', fn () => [
+            'pending' => (int) (Hub::first('reports', 'report_counts', ['since' => now()])->pending ?? 0),
             // The chart: what kinds of accident police are dealing with, from verified reports only.
-            'byType' => $db->table('ACCIDENT_REPORT')
-                ->where('status', 'Verified')
-                ->where('date_submitted', '>=', now()->subYear())
-                ->selectRaw('report_type, COUNT(*) as total')
-                ->groupBy('report_type')
-                ->orderByDesc('total')
-                ->pluck('total', 'report_type'),
+            'byType' => Hub::rows('reports', 'verified_by_type', ['since' => now()->subYear()])
+                ->pluck('total', 'report_type')->map(fn ($n) => (int) $n),
         ]);
 
         // Only the officer's own cases: other officers' cases are not open to them.
@@ -41,11 +37,8 @@ class DashboardController extends Controller
             return ['open' => $mine()->where('case_status_id', '<>', self::CASE_CLOSED)->count()];
         });
 
-        [$patrols, $patrolsError] = Databases::attempt('enforcement', fn ($db) => $db->table('enforcement_activity')
-            ->whereIn('status', ['Planned', 'Ongoing'])
-            ->where('start_time', '<=', now()->addDays(14))
-            ->orderBy('start_time')
-            ->get(), collect());
+        [$patrols, $patrolsError] = Hub::attempt('enforcement', fn () => Hub::rows('enforcement', 'upcoming_activities',
+            ['until' => now()->addDays(14)]), collect());
 
         $patrolCount = $patrols->count();
         $patrols = $patrols->take(4);

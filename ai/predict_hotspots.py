@@ -9,7 +9,7 @@
    and predicts that probability for today.
 5. Writes one row per zone to HOTSPOT_PREDICTION in the Accident Case database (MySQL).
 
-Connection settings come from web/.env, so the website and this script always use the same databases.
+Connection settings come from ai/.env on the Host laptop (see ai/.env.example), or web/.env when testing locally.
 
 Usage, from the repository root:
     ai\\.venv\\Scripts\\python ai\\predict_hotspots.py            (Windows)
@@ -33,7 +33,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV_FILE = ROOT / "web" / ".env"
+# Settings: ai/.env on the Host laptop (the website itself runs on Exabytes), else web/.env for local testing.
+ENV_FILE = ROOT / "ai" / ".env" if (ROOT / "ai" / ".env").exists() else ROOT / "web" / ".env"
 
 EARTH_RADIUS_KM = 6371.0
 CLUSTER_RADIUS_KM = 0.4      # accidents within 400 m of each other can form a zone
@@ -50,7 +51,7 @@ FEATURES = ["accidents_30d", "accidents_90d", "accidents_180d", "accidents_365d"
 
 def read_env(path: Path) -> dict[str, str]:
     if not path.exists():
-        sys.exit(f"Cannot find {path}. Copy web/.env.example to web/.env and fill in the database settings.")
+        sys.exit(f"Cannot find {path}. Copy ai/.env.example to ai/.env and fill in the database settings.")
     values = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()

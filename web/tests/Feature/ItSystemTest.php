@@ -45,21 +45,27 @@ class ItSystemTest extends TestCase
     {
         Storage::fake('local');
         $it = $this->it();
-        $db = DB::connection('inspections');
-        $before = $db->table('hazard_record')->count();
+        $db = DB::connection('cases');
+        $caseId = $db->table('ACCIDENT_CASE')->max('case_id');
+        $name = $db->table('ACCIDENT_CASE')->where('case_id', $caseId)->value('case_name');
 
-        $this->actingAs($it)->post(route('it.backups.store'))->assertSessionHas('success');
+        $this->actingAs($it)->post(route('it.backups.store'))->assertSessionHas('success')->assertSessionMissing('error');
         $file = basename(collect(Storage::disk('local')->files('backups'))->first());
         $this->assertMatchesRegularExpression('/^roadsafe-\d{8}-\d{6}-manual\.json$/', $file);
-        $this->actingAs($it)->get(route('it.backups'))->assertOk()->assertSee($file)->assertSee('Manual');
+        $this->actingAs($it)->get(route('it.backups'))->assertOk()->assertSee($file)->assertSee('Manual')
+            ->assertSee('Database status')->assertSee('Road inspections');
 
-        // Change the data, then put the backup back.
-        $db->table('hazard_record')->where('hazard_id', $db->table('hazard_record')->max('hazard_id'))->update(['description' => 'CHANGED BY TEST']);
+        // All five databases are in the file: the laptop ones read through the Hub.
+        $payload = json_decode(Storage::disk('local')->get('backups/'.$file), true);
+        $this->assertEqualsCanonicalizing(['users', 'reports', 'cases', 'inspections', 'enforcement'], array_keys($payload['databases']));
+        $this->assertSame(DB::connection('inspections')->table('hazard_record')->count(), count($payload['databases']['inspections']['hazard_record']));
+
+        // Change the data, then put the backup back (the Exabytes databases are restored from this page).
+        $db->table('ACCIDENT_CASE')->where('case_id', $caseId)->update(['case_name' => 'CHANGED BY TEST']);
         $this->actingAs($it)->post(route('it.backups.restore'), ['file' => $file])->assertSessionHasErrors('confirm');
         $this->actingAs($it)->post(route('it.backups.restore'), ['file' => $file, 'confirm' => '1'])->assertSessionHas('success');
 
-        $this->assertSame($before, $db->table('hazard_record')->count());
-        $this->assertFalse($db->table('hazard_record')->where('description', 'CHANGED BY TEST')->exists());
+        $this->assertSame($name, $db->table('ACCIDENT_CASE')->where('case_id', $caseId)->value('case_name'));
         $this->assertTrue(DB::connection('users')->table('AUDIT_LOG')->where('action', 'Restore backup')->where('record_id', $file)->exists());
 
         // Only backup file names are served.

@@ -5,6 +5,9 @@ namespace App\Http\Controllers\It;
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
 use App\Support\Backups;
+use App\Support\Databases;
+use App\Support\Hub;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -12,7 +15,8 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Database maintenance: manual and automatic backups, and recovery from a backup.
+ * Database maintenance: the status of all five databases, manual and automatic backups,
+ * and recovery from a backup.
  */
 class BackupController extends Controller
 {
@@ -23,7 +27,38 @@ class BackupController extends Controller
         return view('it.backups', [
             'files' => $files,
             'lastAuto' => $files->firstWhere('type', 'Auto'),
+            'status' => $this->status(),
+            'summary' => Hub::attempt('reports', fn () => Hub::federated('status_summary'), collect()),
         ]);
+    }
+
+    /**
+     * Online or offline for each database. The two MySQL databases on this server are checked directly;
+     * the three laptop databases are checked by the Hub API (its /health page).
+     */
+    private function status(): array
+    {
+        $rows = [];
+        foreach (['users', 'cases'] as $connection) {
+            $start = microtime(true);
+            [$ok] = Databases::attempt($connection, fn ($db) => (bool) $db->select('SELECT 1'), false);
+            $rows[] = ['label' => Databases::label($connection), 'where' => 'Exabytes server', 'ok' => $ok,
+                'ms' => round((microtime(true) - $start) * 1000), 'note' => null];
+        }
+
+        $health = Hub::health();
+        foreach (Hub::SOURCES as $source) {
+            $found = collect($health['sources'] ?? [])->firstWhere('source', $source);
+            $rows[] = [
+                'label' => Databases::label($source),
+                'where' => 'Member laptop, through the Hub',
+                'ok' => (bool) ($found['db_ok'] ?? false),
+                'ms' => $found['ms'] ?? null,
+                'note' => $health['ok'] ? ($found ? null : 'Not set up in the Hub') : $health['error'],
+            ];
+        }
+
+        return $rows;
     }
 
     public function store(Request $request): RedirectResponse

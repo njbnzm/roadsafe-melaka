@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Police;
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Hub;
 use App\Support\NextId;
 use App\Support\People;
 use Illuminate\Http\RedirectResponse;
@@ -28,36 +29,19 @@ class ReportController extends Controller
         $status = in_array($request->query('status'), [...self::STATUSES, 'All'], true) ? $request->query('status') : 'Pending';
         $search = trim((string) $request->query('q', ''));
 
-        [$reports, $error] = Databases::attempt('reports', function ($db) use ($status, $search) {
-            $query = $db->table('ACCIDENT_REPORT as r')
-                ->leftJoin('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-                ->select(['r.report_id', 'r.report_type', 'r.date_submitted', 'r.status', 'r.reporter_name', 'l.location_description']);
-
-            if ($status !== 'All') {
-                $query->where('r.status', $status);
-            }
-            if ($search !== '') {
-                $query->where(fn ($q) => $q->where('r.report_id', 'like', "%{$search}%")
-                    ->orWhere('l.location_description', 'like', "%{$search}%")
-                    ->orWhere('r.reporter_name', 'like', "%{$search}%"));
-            }
-
-            // Pending: oldest first, so nothing waits forever. Everything else: newest first.
-            $status === 'Pending' ? $query->orderBy('r.date_submitted') : $query->orderByDesc('r.date_submitted');
-
-            return $query->paginate(15)->withQueryString();
-        });
+        // Pending: oldest first, so nothing waits forever. Everything else: newest first.
+        [$reports, $error] = Hub::attempt('reports', fn () => Hub::page('reports', 'report_list', 'report_count', [
+            'order' => $status === 'Pending' ? 'asc' : 'desc',
+            'status' => $status === 'All' ? Hub::ALL : $status,
+            'search' => Hub::like($search),
+        ]));
 
         return view('police.reports.index', compact('reports', 'error', 'status', 'search'));
     }
 
     public function show(string $reportId): View
     {
-        $report = DB::connection('reports')->table('ACCIDENT_REPORT as r')
-            ->leftJoin('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-            ->leftJoin('ACCIDENT_VERIFY as v', 'v.verify_id', '=', 'r.verify_id')
-            ->where('r.report_id', $reportId)
-            ->first(['r.*', 'l.location_id', 'l.location_description', 'l.location_verified', 'v.verification_date', 'v.case_id']);
+        $report = Hub::first('reports', 'report_detail', ['report_id' => $reportId]);
 
         abort_if(! $report, 404, "Report {$reportId} does not exist.");
 
@@ -78,33 +62,27 @@ class ReportController extends Controller
     }
 
     /**
-     * Verify a report and open its case. This writes to two servers:
-     * the case and assignment in MySQL (Case DB), the verification in SQL Server (Report DB).
-     * Both transactions stay open until every write has succeeded, then commit together.
+     * Verify a report and open its case. This writes to two servers: the case and assignment in the
+     * Case database (MySQL, on Exabytes) and the verification in the Accident Report database (through the Hub).
+     * The Case transaction stays open until the Hub writes succeed; if they fail it is rolled back and the
+     * verification row is removed again, so neither database is left half-done.
      */
     public function verify(Request $request, string $reportId): RedirectResponse
     {
         $data = $request->validate(['case_name' => ['required', 'string', 'max:200']]);
 
-        $reports = DB::connection('reports');
+        $report = Hub::first('reports', 'report_status', ['report_id' => $reportId]);
+        abort_if(! $report, 404);
+        if ($report->status !== 'Pending') {
+            return back()->with('error', "{$reportId} was already {$report->status} by another officer.");
+        }
+
         $cases = DB::connection('cases');
         $officer = $request->user()->user_id;
-        abort_unless($reports->table('ACCIDENT_REPORT')->where('report_id', $reportId)->exists(), 404);
-
-        $reports->beginTransaction();
+        $verifyId = null;
         $cases->beginTransaction();
         try {
-            $report = $reports->table('ACCIDENT_REPORT')->where('report_id', $reportId)->lockForUpdate()->first();
-            if ($report->status !== 'Pending') {
-                $reports->rollBack();
-                $cases->rollBack();
-
-                return back()->with('error', "{$reportId} was already {$report->status} by another officer.");
-            }
-
-            $location = $reports->table('ACCIDENT_LOCATION')->where('report_id', $reportId)->first();
             $now = now();
-
             $caseId = NextId::for($cases, 'ACCIDENT_CASE', 'case_id', 'CAS');
             $cases->table('ACCIDENT_CASE')->insert([
                 'case_id' => $caseId,
@@ -112,7 +90,7 @@ class ReportController extends Controller
                 'created_date' => $now,
                 'updated_date' => $now,
                 'closed_date' => null,
-                'location_id' => $location->location_id,
+                'location_id' => $report->location_id,
                 'case_status_id' => self::CASE_OPEN,
             ]);
             $cases->table('CASE_ASSIGNMENT')->insert([
@@ -125,22 +103,30 @@ class ReportController extends Controller
             ]);
             $cases->table('CASE_EVIDENCE')->where('report_id', $reportId)->whereNull('case_id')->update(['case_id' => $caseId]);
 
-            $verifyId = NextId::for($reports, 'ACCIDENT_VERIFY', 'verify_id', 'VER');
-            $reports->table('ACCIDENT_VERIFY')->insert([
-                'verify_id' => $verifyId,
-                'verification_status' => 'Verified',
-                'verification_date' => $now,
-                'case_id' => $caseId,
+            $verifyId = Hub::nextId('reports', 'max_verify_id', 'VER');
+            Hub::run('reports', 'insert_verify', [
+                'verify_id' => $verifyId, 'verification_status' => 'Verified', 'verification_date' => $now, 'case_id' => $caseId,
             ]);
-            $reports->table('ACCIDENT_REPORT')->where('report_id', $reportId)->update(['status' => 'Verified', 'verify_id' => $verifyId]);
-            $reports->table('ACCIDENT_LOCATION')->where('report_id', $reportId)->update(['location_verified' => true]);
+            // Only succeeds if the report is still Pending, so two officers cannot both verify it.
+            if (! Hub::run('reports', 'claim_report', ['status' => 'Verified', 'verify_id' => $verifyId, 'report_id' => $reportId])) {
+                Hub::run('reports', 'delete_verify', ['verify_id' => $verifyId]);
+                $cases->rollBack();
 
-            $reports->commit();
+                return back()->with('error', "{$reportId} was just decided by another officer.");
+            }
+            Hub::run('reports', 'verify_location', ['report_id' => $reportId]);
+
             $cases->commit();
         } catch (Throwable $e) {
-            $reports->rollBack();
             $cases->rollBack();
             report($e);
+            if ($verifyId) {
+                try {
+                    Hub::run('reports', 'delete_verify', ['verify_id' => $verifyId]);
+                } catch (Throwable) {
+                    // The verification row stays without a report pointing at it; harmless.
+                }
+            }
 
             return back()->with('error', 'The report was not verified because one of the databases did not respond. Nothing was changed. Try again.');
         }
@@ -153,35 +139,26 @@ class ReportController extends Controller
 
     public function reject(Request $request, string $reportId): RedirectResponse
     {
-        $reports = DB::connection('reports');
-        abort_unless($reports->table('ACCIDENT_REPORT')->where('report_id', $reportId)->exists(), 404);
+        $report = Hub::first('reports', 'report_status', ['report_id' => $reportId]);
+        abort_if(! $report, 404);
+        if ($report->status !== 'Pending') {
+            return back()->with('error', "{$reportId} was already {$report->status} by another officer.");
+        }
 
         try {
-            $result = $reports->transaction(function ($db) use ($reportId) {
-                $report = $db->table('ACCIDENT_REPORT')->where('report_id', $reportId)->lockForUpdate()->first();
-                if ($report->status !== 'Pending') {
-                    return $report->status;
-                }
+            $verifyId = Hub::nextId('reports', 'max_verify_id', 'VER');
+            Hub::run('reports', 'insert_verify', [
+                'verify_id' => $verifyId, 'verification_status' => 'Rejected', 'verification_date' => now(), 'case_id' => null,
+            ]);
+            if (! Hub::run('reports', 'claim_report', ['status' => 'Rejected', 'verify_id' => $verifyId, 'report_id' => $reportId])) {
+                Hub::run('reports', 'delete_verify', ['verify_id' => $verifyId]);
 
-                $verifyId = NextId::for($db, 'ACCIDENT_VERIFY', 'verify_id', 'VER');
-                $db->table('ACCIDENT_VERIFY')->insert([
-                    'verify_id' => $verifyId,
-                    'verification_status' => 'Rejected',
-                    'verification_date' => now(),
-                    'case_id' => null,
-                ]);
-                $db->table('ACCIDENT_REPORT')->where('report_id', $reportId)->update(['status' => 'Rejected', 'verify_id' => $verifyId]);
-
-                return 'done';
-            });
+                return back()->with('error', "{$reportId} was just decided by another officer.");
+            }
         } catch (Throwable $e) {
             report($e);
 
             return back()->with('error', 'The report was not rejected because the Accident Report database did not respond. Try again.');
-        }
-
-        if ($result !== 'done') {
-            return back()->with('error', "{$reportId} was already {$result} by another officer.");
         }
 
         Audit::log('Reject report', 'Accident Reporting', $reportId, 'No case opened');

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Databases;
+use App\Support\Hub;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -46,19 +47,10 @@ class HotspotController extends Controller
     {
         [$zones, $zonesError] = self::zones();
 
-        [$accidents, $accidentsError] = Databases::attempt('reports', fn ($db) => $db->table('ACCIDENT_REPORT as r')
-            ->join('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-            ->where('r.status', 'Verified')
-            ->where('r.date_submitted', '>=', now()->subYear())
-            ->orderByDesc('r.date_submitted')
-            ->get(['r.report_id', 'r.report_type', 'r.date_submitted', 'r.latitude', 'r.longitude', 'l.location_description']), collect());
+        [$accidents, $accidentsError] = Hub::attempt('reports', fn () => Hub::rows('reports', 'accidents_map', ['since' => now()->subYear()]), collect());
 
-        // Hazards with a repair still open (PostgreSQL: lowercase table names).
-        [$hazards, $hazardsError] = Databases::attempt('inspections', fn ($db) => $db->table('hazard_record as h')
-            ->join('corrective_action as a', 'a.hazard_id', '=', 'h.hazard_id')
-            ->where('a.action_status', '<>', 'Completed')
-            ->distinct()
-            ->get(['h.hazard_id', 'h.hazard_type', 'h.severity_level', 'h.latitude', 'h.longitude']), collect());
+        // Hazards with a repair still open.
+        [$hazards, $hazardsError] = Hub::attempt('inspections', fn () => Hub::rows('inspections', 'open_hazards_map'), collect());
 
         [$planned, $plannedError, $unplotted] = $role === 'inspector' ? self::scheduledInspections() : [...self::plannedPatrols(), 0];
         $plannedLabel = $role === 'inspector' ? 'Scheduled inspections' : 'Planned patrols';
@@ -93,10 +85,7 @@ class HotspotController extends Controller
 
     private static function plannedPatrols(): array
     {
-        [$patrols, $error] = Databases::attempt('enforcement', fn ($db) => $db->table('enforcement_activity')
-            ->whereIn('status', ['Planned', 'Ongoing'])
-            ->orderBy('start_time')
-            ->get(['activity_id', 'activity_name', 'start_time', 'status', 'latitude', 'longitude']), collect());
+        [$patrols, $error] = Hub::attempt('enforcement', fn () => Hub::rows('enforcement', 'active_activities_map'), collect());
 
         return [$patrols->map(fn ($p) => [
             'lat' => (float) $p->latitude, 'lng' => (float) $p->longitude,
@@ -112,18 +101,13 @@ class HotspotController extends Controller
      */
     private static function scheduledInspections(): array
     {
-        [$schedules, $error] = Databases::attempt('inspections', fn ($db) => $db->table('inspection_schedule')
-            ->whereIn('status', ['Scheduled', 'In Progress'])
-            ->orderBy('inspection_date')
-            ->get(['schedule_id', 'inspection_date', 'location_area', 'status', 'case_id']), collect());
+        [$schedules, $error] = Hub::attempt('inspections', fn () => Hub::rows('inspections', 'scheduled_map'), collect());
 
         $caseIds = $schedules->pluck('case_id')->filter()->unique();
         [$locations] = $caseIds->isEmpty() ? [collect()] : Databases::attempt('cases', fn ($db) => $db->table('ACCIDENT_CASE')
             ->whereIn('case_id', $caseIds)->pluck('location_id', 'case_id'), collect());
-        [$points] = $locations->isEmpty() ? [collect()] : Databases::attempt('reports', fn ($db) => $db->table('ACCIDENT_LOCATION as l')
-            ->join('ACCIDENT_REPORT as r', 'r.report_id', '=', 'l.report_id')
-            ->whereIn('l.location_id', $locations->values())
-            ->get(['l.location_id', 'r.latitude', 'r.longitude'])->keyBy('location_id'), collect());
+        [$points] = $locations->isEmpty() ? [collect()] : Hub::attempt('reports', fn () => Hub::rows('reports', 'points_by_location_ids',
+            ['ids' => Hub::list($locations->values())])->keyBy('location_id'), collect());
 
         $plotted = $schedules->map(function ($s) use ($locations, $points) {
             $point = $points[$locations[$s->case_id] ?? ''] ?? null;

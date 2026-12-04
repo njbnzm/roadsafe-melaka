@@ -16,3 +16,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Hub API (Host laptop)
+hub/venv/
+hub/ngrok.exe
+
+# Exabytes upload package (built by deploy/build.ps1)
+deploy/out/

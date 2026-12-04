@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Inspector;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\HotspotController;
-use App\Support\Databases;
+use App\Support\Hub;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -20,13 +20,9 @@ class DashboardController extends Controller
     {
         $me = $request->user()->user_id;
 
-        [$data, $error] = Databases::attempt('inspections', function ($db) use ($me) {
-            // A hazard is open while any of its repairs is not finished (PostgreSQL: lowercase table names).
-            $open = $db->table('hazard_record as h')
-                ->whereExists(fn ($q) => $q->from('corrective_action as a')->whereColumn('a.hazard_id', 'h.hazard_id')->where('a.action_status', '<>', 'Completed'))
-                ->selectRaw('h.hazard_type, h.severity_level, COUNT(*) as total')
-                ->groupBy('h.hazard_type', 'h.severity_level')
-                ->get();
+        [$data, $error] = Hub::attempt('inspections', function () use ($me) {
+            // A hazard is open while any of its repairs is not finished.
+            $open = Hub::rows('inspections', 'open_hazards_by_type');
 
             // The chart: type => [severity => count], the types with most open hazards first.
             $byType = $open->groupBy('hazard_type')
@@ -35,8 +31,7 @@ class DashboardController extends Controller
 
             return [
                 'critical' => (int) $open->where('severity_level', 'Critical')->sum('total'),
-                'upcoming' => $db->table('inspection_schedule')->where('inspector_id', $me)
-                    ->whereIn('status', ['Scheduled', 'In Progress'])->count(),
+                'upcoming' => (int) Hub::value('inspections', 'my_upcoming_count', ['inspector_id' => $me]),
                 'byType' => $byType->all(),
             ];
         });

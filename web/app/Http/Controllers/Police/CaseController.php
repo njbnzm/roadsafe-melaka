@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Hub;
 use App\Support\Identity;
 use App\Support\NextId;
 use App\Support\People;
@@ -79,8 +80,8 @@ class CaseController extends Controller
 
         // Location names are in the Report database (SQL Server); officer names in the User database.
         $locationIds = $data ? $data['cases']->pluck('location_id') : collect();
-        [$locations] = $locationIds->isEmpty() ? [collect()] : Databases::attempt('reports', fn ($db) => $db->table('ACCIDENT_LOCATION')
-            ->whereIn('location_id', $locationIds)->pluck('location_description', 'location_id'), collect());
+        [$locations] = $locationIds->isEmpty() ? [collect()] : Hub::attempt('reports', fn () => Hub::rows('reports', 'locations_by_ids',
+            ['ids' => Hub::list($locationIds)])->pluck('location_description', 'location_id'), collect());
         $officers = People::names($data ? $data['leads']->values() : []);
 
         return view('police.cases.index', compact('data', 'error', 'status', 'search', 'locations', 'officers'));
@@ -124,30 +125,13 @@ class CaseController extends Controller
             'personRoles' => $db->table('PERSON_ROLE_LOOKUP')->orderBy('person_role_id')->pluck('role_name', 'person_role_id'),
         ];
 
-        // The original public report and its location (SQL Server).
-        [$origin, $originError] = Databases::attempt('reports', fn ($r) => $r->table('ACCIDENT_LOCATION as l')
-            ->join('ACCIDENT_REPORT as rp', 'rp.report_id', '=', 'l.report_id')
-            ->where('l.location_id', $case->location_id)
-            ->first(['l.location_description', 'rp.report_id', 'rp.report_type', 'rp.date_submitted', 'rp.reporter_name',
-                'rp.reporter_contact', 'rp.statement', 'rp.latitude', 'rp.longitude']));
-
-        // Road inspections for this case (PostgreSQL, Windows). PostgreSQL table names are lowercase.
-        [$inspections, $inspectionsError] = Databases::attempt('inspections', fn ($i) => $i->table('inspection_schedule as s')
-            ->leftJoin('hazard_record as h', 'h.schedule_id', '=', 's.schedule_id')
-            ->where('s.case_id', $caseId)
-            ->groupBy('s.schedule_id')
-            ->orderBy('s.inspection_date')
-            ->get(['s.*', DB::raw('COUNT(h.hazard_id) as hazards')]), collect());
-
-        // Traffic violations recorded against this case (PostgreSQL, Ubuntu VM).
-        [$violations, $violationsError] = Databases::attempt('enforcement', fn ($e) => $e->table('traffic_violation as v')
-            ->join('violation_type as t', 't.violation_type_id', '=', 'v.violation_type_id')
-            ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
-            ->where('v.case_id', $caseId)
-            ->orderBy('v.violation_date')
-            ->get(['v.violation_id', 'v.identity_id', 'v.violation_date', 't.violation_name', 'o.outcome_type']), collect());
-        [$violationTypes] = Databases::attempt('enforcement', fn ($e) => $e->table('violation_type')
-            ->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'), collect());
+        // The original public report and its location, the road inspections and the traffic violations
+        // come from the three laptop databases through the Hub.
+        [$origin, $originError] = Hub::attempt('reports', fn () => Hub::first('reports', 'origin_by_location', ['location_id' => $case->location_id]));
+        [$inspections, $inspectionsError] = Hub::attempt('inspections', fn () => Hub::rows('inspections', 'inspections_for_case', ['case_id' => $caseId]), collect());
+        [$violations, $violationsError] = Hub::attempt('enforcement', fn () => Hub::rows('enforcement', 'violations_for_case', ['case_id' => $caseId]), collect());
+        [$violationTypes] = Hub::attempt('enforcement', fn () => Hub::rows('enforcement', 'violation_types')
+            ->pluck('violation_name', 'violation_type_id'), collect());
 
         Referrals::attach($inspections);
         $names = People::names(collect()
@@ -296,26 +280,18 @@ class CaseController extends Controller
             'request_note.min' => 'Describe the road problem in at least 10 characters.',
         ]);
 
-        $inspections = DB::connection('inspections');
-        $open = $inspections->table('inspection_schedule')->where('case_id', $caseId)
-            ->whereIn('status', ['Requested', 'Scheduled', 'In Progress'])->value('schedule_id');
+        $open = Hub::value('inspections', 'open_for_case', ['case_id' => $caseId]);
         if ($open) {
             return back()->with('error', "This case already has an open road inspection ({$open}).");
         }
 
-        $scheduleId = $inspections->transaction(function ($db) use ($caseId, $data) {
-            $id = NextId::for($db, 'inspection_schedule', 'schedule_id', 'SCH');
-            $db->table('inspection_schedule')->insert([
-                'schedule_id' => $id,
-                'inspection_date' => now(),
-                'location_area' => $data['location_area'],
-                'status' => 'Requested',
-                'case_id' => $caseId,
-                'inspector_id' => null,
-            ]);
-
-            return $id;
-        });
+        $scheduleId = Hub::nextId('inspections', 'max_schedule_id', 'SCH');
+        Hub::run('inspections', 'insert_request', [
+            'schedule_id' => $scheduleId,
+            'inspection_date' => now(),
+            'location_area' => $data['location_area'],
+            'case_id' => $caseId,
+        ]);
 
         $cases->transaction(function () use ($cases, $case, $data, $scheduleId, $request) {
             $cases->table('INVESTIGATION_LOG')->insert([

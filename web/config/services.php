@@ -14,6 +14,14 @@ return [
     |
     */
 
+    // The group Hub API on the Host laptop (hub/ in the repo), reached through ngrok.
+    // It serves the three laptop databases: reports, inspections, enforcement.
+    'hub' => [
+        'url' => env('HUB_URL', 'http://127.0.0.1:8000'),
+        'key' => env('HUB_KEY'),
+        'timeout' => env('HUB_TIMEOUT', 15),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn>=0.30
+python-dotenv>=1.0
+psycopg2-binary>=2.9    # PostgreSQL
+pymysql>=1.1            # MariaDB and MySQL
+cryptography>=42        # needed by PyMySQL for MySQL 8 login (caching_sha2_password)
+pyodbc>=5.1             # SQL Server (also install Microsoft "ODBC Driver 18 for SQL Server")

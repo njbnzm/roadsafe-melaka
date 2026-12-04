@@ -15,6 +15,11 @@ use Throwable;
  *
  * This copies data only. Tables and procedures come from the SQL scripts in database/,
  * so after losing a whole server: run 01_schema.sql and 03_procedures.sql, then restore.
+ *
+ * The three laptop databases are read through the Hub API (the dump_<table> queries in hub/queries.py).
+ * Restoring them through the Hub would take one call per row, so a restore from this page puts back
+ * the two Exabytes databases only; each laptop owner restores theirs from the backup file's section
+ * for their database (see docs/DEPLOY-EXABYTES.md).
  */
 class Backups
 {
@@ -34,6 +39,9 @@ class Backups
             'violation_evidence', 'enforcement_outcome'],
     ];
 
+    /** Databases this page can restore: the two on the Exabytes server. */
+    public const RESTORABLE = ['users', 'cases'];
+
     /** The audit trail is never overwritten by a restore, so the restore itself stays on record. */
     public const KEEP_ON_RESTORE = ['AUDIT_LOG'];
 
@@ -48,8 +56,11 @@ class Backups
         $missed = [];
         $sections = [];
         foreach (self::TABLES as $connection => $tables) {
-            [$section, $error] = Databases::attempt($connection, fn ($db) => collect($tables)
-                ->mapWithKeys(fn ($t) => [$t => $db->table($t)->get()->map(fn ($r) => (array) $r)])->all());
+            [$section, $error] = in_array($connection, Hub::SOURCES, true)
+                ? Hub::attempt($connection, fn () => collect($tables)
+                    ->mapWithKeys(fn ($t) => [$t => Hub::rows($connection, "dump_{$t}")->map(fn ($r) => (array) $r)->all()])->all())
+                : Databases::attempt($connection, fn ($db) => collect($tables)
+                    ->mapWithKeys(fn ($t) => [$t => $db->table($t)->get()->map(fn ($r) => (array) $r)])->all());
             if ($error) {
                 $missed[] = Databases::label($connection);
 
@@ -109,7 +120,7 @@ class Backups
         $failed = [];
 
         foreach ($payload['databases'] ?? [] as $connection => $section) {
-            if (! isset(self::TABLES[$connection])) {
+            if (! in_array($connection, self::RESTORABLE, true)) {
                 continue;
             }
             $tables = array_values(array_diff(self::TABLES[$connection], self::KEEP_ON_RESTORE));

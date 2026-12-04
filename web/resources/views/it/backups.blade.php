@@ -20,6 +20,47 @@
         @endif
     </header>
 
+    {{-- Live status of every database: the lecturer's /health check, shown in the portal. --}}
+    <section class="card mb-3" aria-labelledby="status-heading">
+        <div class="card-head">
+            <h2 id="status-heading">Database status</h2>
+            <a href="{{ route('it.backups') }}" class="btn btn-outline btn-sm"><x-lucide-refresh-cw aria-hidden="true" />Check again</a>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th scope="col">Database</th><th scope="col">Where</th><th scope="col">Status</th><th scope="col">Response</th></tr></thead>
+                <tbody>
+                @foreach ($status as $db)
+                    <tr>
+                        <td class="font-semibold">{{ $db['label'] }}</td>
+                        <td class="text-rs-muted">{{ $db['where'] }}</td>
+                        <td>@if ($db['ok'])<span class="badge badge-verified">Online</span>@else<span class="badge badge-rejected">Offline</span>@if ($db['note'])<span class="block text-xs text-rs-muted">{{ $db['note'] }}</span>@endif @endif</td>
+                        <td class="tabular-nums text-rs-muted">{{ $db['ms'] !== null ? $db['ms'].' ms' : '-' }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+        @php([$summary, $summaryError] = $summary)
+        <details class="border-t border-rs-line px-4 py-3">
+            <summary class="font-semibold">Federated query: records by status on the three laptop databases</summary>
+            @if ($summaryError)
+                <p class="mt-2 text-sm text-rs-muted">{{ $summaryError }}</p>
+            @else
+                <div class="table-wrap mt-2">
+                    <table class="data-table">
+                        <thead><tr><th scope="col">Source</th><th scope="col">Records</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
+                        <tbody>
+                        @foreach ($summary as $row)
+                            <tr><td class="text-rs-muted">{{ $row->_source }}</td><td>{{ $row->item }}</td><td>{{ $row->status }}</td><td class="tabular-nums">{{ $row->total }}</td></tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </details>
+    </section>
+
     <div class="grid gap-3 md:grid-cols-2">
         <section class="card flex flex-col items-center p-4 text-center" aria-labelledby="manual-heading">
             <span class="grid size-14 place-items-center rounded-full bg-rs-blue-100 text-rs-blue" aria-hidden="true"><x-lucide-file-output class="size-7" /></span>
@@ -38,7 +79,8 @@
                 <p class="mt-3 w-full rounded-md border border-rs-line bg-rs-canvas px-3 py-2 text-sm text-rs-muted">No backups yet. Run a backup first.</p>
             @else
                 <p class="mt-3 w-full rounded-md border border-[#f5d77a] bg-rs-amber-100 px-3 py-2 text-left text-sm text-rs-amber-ink">
-                    <strong>Replaces current records</strong> with the copy you choose. The audit trail is kept.</p>
+                    <strong>Replaces current records</strong> in Accounts and Accident cases with the copy you choose. The audit trail is kept.
+                    Accident reports, road inspections and traffic enforcement are restored by their database owners.</p>
                 <form method="POST" action="{{ route('it.backups.restore') }}" id="restore-form" class="mt-4 grid w-full gap-3 text-left" data-submitting="Restoring...">
                     @csrf
                     <div class="field">

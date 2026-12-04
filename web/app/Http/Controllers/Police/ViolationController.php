@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Police;
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Hub;
 use App\Support\Identity;
 use App\Support\NextId;
 use App\Support\Offenders;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Traffic violations, their evidence and outcomes (DFD 5.0), in the Enforcement database
- * (PostgreSQL on the Ubuntu VM). A violation comes from a patrol (roadside stop) or from an accident case.
+ * (PostgreSQL on the Ubuntu VM, reached through the Hub API). A violation comes from a patrol (roadside stop) or from an accident case.
  */
 class ViolationController extends Controller
 {
@@ -40,43 +41,21 @@ class ViolationController extends Controller
         $source = in_array($request->query('source'), ['patrol', 'case'], true) ? $request->query('source') : null;
         $search = trim((string) $request->query('q', ''));
 
-        [$data, $error] = Databases::attempt('enforcement', function ($db) use ($type, $outcome, $source, $search) {
-            $query = $db->table('traffic_violation as v')
-                ->join('violation_type as t', 't.violation_type_id', '=', 'v.violation_type_id')
-                ->leftJoin('enforcement_outcome as o', 'o.violation_id', '=', 'v.violation_id')
-                ->leftJoin('enforcement_activity as a', 'a.activity_id', '=', 'v.activity_id')
-                ->select(['v.violation_id', 'v.violation_date', 'v.case_id', 'v.activity_id', 'v.identity_id',
-                    't.violation_name', 'o.outcome_type', 'a.activity_name'])
-                ->orderByDesc('v.violation_date');
-
-            if ($type) {
-                $query->where('v.violation_type_id', $type);
-            }
-            if ($outcome === 'none') {
-                $query->whereNull('o.outcome_id');
-            } elseif ($outcome) {
-                $query->where('o.outcome_type', $outcome);
-            }
-            if ($source === 'patrol') {
-                $query->whereNotNull('v.activity_id');
-            } elseif ($source === 'case') {
-                $query->whereNotNull('v.case_id');
-            }
-            if ($search !== '') {
-                // Names and plates are in the Case database, so match those there first.
-                $people = Offenders::matching($search);
-                $query->where(fn ($q) => $q->where('v.violation_id', 'ilike', "%{$search}%")
-                    ->orWhere('v.case_id', 'ilike', "%{$search}%")
-                    ->orWhereIn('v.identity_id', $people)
-                    ->orWhere('a.activity_name', 'ilike', "%{$search}%"));
-            }
-
-            $violations = $query->paginate(20)->withQueryString();
+        [$data, $error] = Hub::attempt('enforcement', function () use ($type, $outcome, $source, $search) {
+            // Names and plates are in the Case database, so match those there first.
+            $people = $search !== '' ? Offenders::matching($search) : collect();
+            $violations = Hub::page('enforcement', 'violation_list', 'violation_count', [
+                'type' => $type ?: Hub::ALL,
+                'outcome' => $outcome ?? Hub::ALL,
+                'source' => $source ?? Hub::ALL,
+                'search' => Hub::like($search),
+                'people' => Hub::list($people),
+            ], 20);
             Offenders::attach($violations->items());
 
             return [
                 'violations' => $violations,
-                'types' => $db->table('violation_type')->orderBy('violation_type_id')->pluck('violation_name', 'violation_type_id'),
+                'types' => Hub::rows('enforcement', 'violation_types')->pluck('violation_name', 'violation_type_id'),
             ];
         });
 
@@ -85,17 +64,12 @@ class ViolationController extends Controller
 
     public function show(string $violationId): View
     {
-        $db = DB::connection('enforcement');
-        $violation = $db->table('traffic_violation as v')
-            ->join('violation_type as t', 't.violation_type_id', '=', 'v.violation_type_id')
-            ->leftJoin('enforcement_activity as a', 'a.activity_id', '=', 'v.activity_id')
-            ->where('v.violation_id', $violationId)
-            ->first(['v.*', 't.violation_name', 't.description as type_description', 'a.activity_name', 'a.status as activity_status']);
+        $violation = Hub::first('enforcement', 'violation_detail', ['violation_id' => $violationId]);
         abort_if(! $violation, 404, "Violation {$violationId} does not exist.");
         Offenders::attach([$violation]);
 
-        $evidence = $db->table('violation_evidence')->where('violation_id', $violationId)->orderBy('uploaded_at')->get();
-        $outcomes = $db->table('enforcement_outcome')->where('violation_id', $violationId)->orderBy('outcome_date')->get();
+        $evidence = Hub::rows('enforcement', 'evidence_for_violation', ['violation_id' => $violationId]);
+        $outcomes = Hub::rows('enforcement', 'outcomes_for_violation', ['violation_id' => $violationId]);
 
         // The offender and case come from the Case database (MySQL).
         [$offender, $offenderError] = $violation->identity_id || $violation->case_id
@@ -116,8 +90,7 @@ class ViolationController extends Controller
     /** A roadside violation recorded during a patrol. */
     public function storeForPatrol(Request $request, string $activityId): RedirectResponse
     {
-        $db = DB::connection('enforcement');
-        $activity = $db->table('enforcement_activity')->where('activity_id', $activityId)->first();
+        $activity = Hub::first('enforcement', 'activity_by_id', ['activity_id' => $activityId]);
         abort_if(! $activity, 404);
         if (! in_array($activity->status, ['Ongoing', 'Completed'], true)) {
             return back()->with('error', "Start {$activityId} before recording violations. It is {$activity->status} now.");
@@ -178,7 +151,7 @@ class ViolationController extends Controller
         });
 
         try {
-            $violationId = $this->create($db, $data + ['activity_id' => $activityId, 'case_id' => null, 'identity_id' => $identityId]);
+            $violationId = $this->create($data + ['activity_id' => $activityId, 'case_id' => null, 'identity_id' => $identityId]);
         } catch (\Throwable $e) {
             // The two databases are on different servers; undo the person if the violation could not be saved.
             $cases->table('INVOLVED_PERSON')->where('identity_id', $identityId)->delete();
@@ -206,7 +179,7 @@ class ViolationController extends Controller
             'violation_date' => ['required', 'date', 'before_or_equal:now'],
         ], ['identity_id.exists' => 'Choose a person recorded in this case.'] + self::RULE_MESSAGES);
 
-        $violationId = $this->create(DB::connection('enforcement'), $data + [
+        $violationId = $this->create($data + [
             'activity_id' => null, 'case_id' => $caseId,
             'offender_name' => $cases->table('INVOLVED_PERSON')->where('identity_id', $data['identity_id'])->value('full_name'),
         ]);
@@ -217,20 +190,19 @@ class ViolationController extends Controller
 
     public function addEvidence(Request $request, string $violationId): RedirectResponse
     {
-        $db = DB::connection('enforcement');
-        abort_unless($db->table('traffic_violation')->where('violation_id', $violationId)->exists(), 404);
+        abort_unless(Hub::first('enforcement', 'violation_detail', ['violation_id' => $violationId]), 404);
         $data = $request->validateWithBag('evidence', [
             'evidence_type' => ['required', Rule::in(self::EVIDENCE_TYPES)],
             'description' => ['nullable', 'string', 'max:500'],
             'file' => CaseController::FILE_RULE,
         ], ['file.max' => 'The file must be 20 MB or smaller.', 'file.mimes' => 'Upload a photo (JPG, PNG, WebP) or a PDF.']);
 
-        $evidenceId = NextId::for($db, 'violation_evidence', 'violation_evidence_id', 'VEV');
+        $evidenceId = Hub::nextId('enforcement', 'max_violation_evidence_id', 'VEV');
         $path = $request->file('file')->storeAs("violations/{$violationId}", $evidenceId.'.'.$request->file('file')->extension(), 'local');
 
         try {
-            $db->table('violation_evidence')->insert([
-                'violation_evidence_id' => $evidenceId,
+            Hub::run('enforcement', 'insert_violation_evidence', [
+                'evidence_id' => $evidenceId,
                 'violation_id' => $violationId,
                 'description' => $data['description'] ?? null,
                 'file_path' => $path,
@@ -247,8 +219,7 @@ class ViolationController extends Controller
 
     public function evidenceFile(string $violationId, string $evidenceId): StreamedResponse
     {
-        $item = DB::connection('enforcement')->table('violation_evidence')
-            ->where('violation_id', $violationId)->where('violation_evidence_id', $evidenceId)->first();
+        $item = Hub::first('enforcement', 'evidence_item', ['violation_id' => $violationId, 'evidence_id' => $evidenceId]);
         abort_if(! $item || ! Storage::disk('local')->exists($item->file_path), 404, 'This evidence file is not on this server.');
 
         return Storage::disk('local')->response($item->file_path);
@@ -256,19 +227,20 @@ class ViolationController extends Controller
 
     public function addOutcome(Request $request, string $violationId): RedirectResponse
     {
-        $db = DB::connection('enforcement');
-        abort_unless($db->table('traffic_violation')->where('violation_id', $violationId)->exists(), 404);
+        abort_unless(Hub::first('enforcement', 'violation_detail', ['violation_id' => $violationId]), 404);
         $data = $request->validateWithBag('outcome', [
             'outcome_type' => ['required', Rule::in(self::OUTCOME_TYPES)],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $outcomeId = NextId::for($db, 'enforcement_outcome', 'outcome_id', 'OUT');
-        $db->table('enforcement_outcome')->insert($data + [
+        $outcomeId = Hub::nextId('enforcement', 'max_outcome_id', 'OUT');
+        Hub::run('enforcement', 'insert_outcome', [
             'outcome_id' => $outcomeId,
-            'outcome_status' => self::OUTCOME_STATUS_STORED,
+            'outcome_type' => $data['outcome_type'],
             'outcome_date' => now(),
-            'recorded_by_traffic_police_id' => $request->user()->user_id,
+            'outcome_status' => self::OUTCOME_STATUS_STORED,
+            'description' => $data['description'] ?? null,
+            'recorded_by' => $request->user()->user_id,
             'violation_id' => $violationId,
         ]);
 
@@ -282,32 +254,29 @@ class ViolationController extends Controller
 
     private function rules(Request $request): array
     {
-        $others = DB::connection('enforcement')->table('violation_type')->where('violation_name', self::OTHERS)->value('violation_type_id');
+        $types = Hub::rows('enforcement', 'violation_types')->pluck('violation_name', 'violation_type_id');
+        $others = $types->search(self::OTHERS) ?: null;
 
         return [
-            'violation_type_id' => ['required', Rule::exists('enforcement.violation_type', 'violation_type_id')],
+            'violation_type_id' => ['required', Rule::in($types->keys()->all())],
             'description' => [Rule::requiredIf($others && $request->input('violation_type_id') === $others), 'nullable', 'string', 'max:500'],
         ];
     }
 
     private const RULE_MESSAGES = ['description.required' => 'Describe the offence: it is required when the offence is Others.'];
 
-    private function create($db, array $data): string
+    private function create(array $data): string
     {
-        $id = $db->transaction(function ($db) use ($data) {
-            $id = NextId::for($db, 'traffic_violation', 'violation_id', 'VIO');
-            $db->table('traffic_violation')->insert([
-                'violation_id' => $id,
-                'case_id' => $data['case_id'],
-                'violation_type_id' => $data['violation_type_id'],
-                'identity_id' => $data['identity_id'],
-                'activity_id' => $data['activity_id'],
-                'violation_date' => Carbon::parse($data['violation_date']),
-                'description' => $data['description'] ?? null,
-            ]);
-
-            return $id;
-        });
+        $id = Hub::nextId('enforcement', 'max_violation_id', 'VIO');
+        Hub::run('enforcement', 'insert_violation', [
+            'violation_id' => $id,
+            'case_id' => $data['case_id'],
+            'violation_type_id' => $data['violation_type_id'],
+            'identity_id' => $data['identity_id'],
+            'activity_id' => $data['activity_id'],
+            'violation_date' => Carbon::parse($data['violation_date']),
+            'description' => $data['description'] ?? null,
+        ]);
         Audit::log('Record violation', 'Traffic Enforcement', $id, $data['offender_name']);
 
         return $id;

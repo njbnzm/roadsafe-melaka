@@ -50,3 +50,17 @@ php artisan test
 ```
 
 The tests sign in as the dummy accounts and send a real report, so they write rows. Run them against local copies, never against the team's live databases.
+
+## The Hub API in local testing
+
+The website reaches the Accident Report, Road Inspection and Traffic Enforcement databases only through the
+Hub API (`hub/`), as it does on Exabytes. To test locally, run the Hub on this laptop against the local
+databases and point the website at it:
+
+1. Set up `hub/` as in docs/DEPLOY-EXABYTES.md Part B, with `hub/.env` pointing at the local databases
+   (for the MySQL copy of the report tables use `REPORTS_TYPE=mysql`; the report queries are written so they
+   run on both SQL Server and MySQL).
+2. Start it on a free port, for example `python -m uvicorn main:app --port 8090` inside `hub/`.
+3. In `web/.env` set `HUB_URL=http://127.0.0.1:8090` and `HUB_KEY` to the Hub's `API_KEY`.
+
+`php artisan test` needs the Hub running: the tests go through it exactly like the real pages do.

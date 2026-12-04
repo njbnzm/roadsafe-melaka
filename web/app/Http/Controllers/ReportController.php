@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\Audit;
 use App\Support\Databases;
+use App\Support\Hub;
 use App\Support\NextId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,34 +72,29 @@ class ReportController extends Controller
 
         // The reporter is the signed-in account.
         $user = $request->user();
-        $reports = DB::connection('reports');
         $storedPaths = [];
+        $reportId = null;
 
-        // The report and its location go to SQL Server; photo and video records go to the Case database (MySQL).
-        // Both are written before the SQL Server transaction commits, so a failure leaves neither behind.
-        $reports->beginTransaction();
+        // The report and its location go to the Accident Report database through the Hub; photo and video
+        // records go to the Case database. If anything fails, what was already written is removed again.
         try {
-            $reportId = NextId::for($reports, 'ACCIDENT_REPORT', 'report_id', 'RPT');
+            $reportId = Hub::nextId('reports', 'max_report_id', 'RPT');
             $now = now();
 
-            $reports->table('ACCIDENT_REPORT')->insert([
+            Hub::run('reports', 'insert_report', [
                 'report_id' => $reportId,
                 'reporter_name' => $user->full_name,
                 'report_type' => $data['report_type'],
                 'date_submitted' => $now,
                 'reporter_contact' => $user->phone_number ?? $user->email,
                 'statement' => $data['statement'],
-                'status' => 'Pending',
                 'latitude' => round($data['latitude'], 7),
                 'longitude' => round($data['longitude'], 7),
                 'user_id' => $user->user_id,
-                'verify_id' => null,
             ]);
-
-            $reports->table('ACCIDENT_LOCATION')->insert([
-                'location_id' => NextId::for($reports, 'ACCIDENT_LOCATION', 'location_id', 'LOC'),
+            Hub::run('reports', 'insert_location', [
+                'location_id' => Hub::nextId('reports', 'max_location_id', 'LOC'),
                 'location_description' => trim($data['road']).', '.$data['district'],
-                'location_verified' => false,
                 'report_id' => $reportId,
             ]);
 
@@ -124,12 +120,17 @@ class ReportController extends Controller
                     }
                 });
             }
-
-            $reports->commit();
         } catch (Throwable $e) {
-            $reports->rollBack();
-            Storage::disk('local')->delete($storedPaths);
             report($e);
+            Storage::disk('local')->delete($storedPaths);
+            if ($reportId) {
+                try {
+                    Hub::run('reports', 'delete_location_of_report', ['report_id' => $reportId]);
+                    Hub::run('reports', 'delete_report', ['report_id' => $reportId]);
+                } catch (Throwable) {
+                    // Nothing more can be done here; the report stays Pending and police can reject it.
+                }
+            }
 
             return back()->withInput()->with('error',
                 'Your report could not be saved because a RoadSafe database did not respond. Nothing was sent. Please try again in a minute.');
@@ -147,25 +148,21 @@ class ReportController extends Controller
     public function dashboard(Request $request): View
     {
         $userId = $request->user()->user_id;
-        [$stats, $statsError] = Databases::attempt('reports', function ($db) use ($userId) {
-            $since = now()->subDays(30);
+        [$stats, $statsError] = Hub::attempt('reports', function () use ($userId) {
+            $counts = Hub::first('reports', 'report_counts', ['since' => now()->subDays(30)]);
+            // Verified accidents per place in the last year, added up by district (the place ends with the district).
+            $places = Hub::rows('reports', 'verified_by_location', ['since' => now()->subYear()]);
             $districts = [];
             foreach (HomeController::DISTRICTS as $district) {
-                $districts[$district] = $db->table('ACCIDENT_REPORT as r')
-                    ->join('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-                    ->where('r.status', 'Verified')
-                    ->where('r.date_submitted', '>=', now()->subYear())
-                    ->where('l.location_description', 'like', '%'.$district)
-                    ->count();
+                $districts[$district] = (int) $places->filter(fn ($p) => str_ends_with((string) $p->location_description, $district))->sum('total');
             }
 
             return [
-                'received' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->count(),
-                'verified' => $db->table('ACCIDENT_REPORT')->where('date_submitted', '>=', $since)->where('status', 'Verified')->count(),
-                'pending' => $db->table('ACCIDENT_REPORT')->where('status', 'Pending')->count(),
+                'received' => (int) ($counts->received ?? 0),
+                'verified' => (int) ($counts->verified ?? 0),
+                'pending' => (int) ($counts->pending ?? 0),
                 'districts' => $districts,
-                'mine' => $db->table('ACCIDENT_REPORT')->where('user_id', $userId)
-                    ->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status'),
+                'mine' => Hub::rows('reports', 'my_status_counts', ['user_id' => $userId])->pluck('total', 'status')->map(fn ($n) => (int) $n),
             ];
         });
 
@@ -176,12 +173,7 @@ class ReportController extends Controller
     /** One of the person's own reports, read-only: what they sent and how far it has gone. */
     public function show(Request $request, string $reportId): View
     {
-        $report = DB::connection('reports')->table('ACCIDENT_REPORT as r')
-            ->leftJoin('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-            ->leftJoin('ACCIDENT_VERIFY as v', 'v.verify_id', '=', 'r.verify_id')
-            ->where('r.report_id', $reportId)
-            ->where('r.user_id', $request->user()->user_id)
-            ->first(['r.*', 'l.location_description', 'v.verification_date', 'v.case_id']);
+        $report = Hub::first('reports', 'my_report', ['report_id' => $reportId, 'user_id' => $request->user()->user_id]);
         abort_if(! $report, 404, "You have no report {$reportId}.");
 
         [$media, $mediaError] = Databases::attempt('cases', fn ($db) => $db->table('CASE_EVIDENCE')
@@ -198,8 +190,7 @@ class ReportController extends Controller
     public function media(Request $request, string $evidenceId): StreamedResponse
     {
         $item = DB::connection('cases')->table('CASE_EVIDENCE')->where('evidence_id', $evidenceId)->where('evidence_stage', 'Report')->first();
-        $owns = $item && DB::connection('reports')->table('ACCIDENT_REPORT')
-            ->where('report_id', $item->report_id)->where('user_id', $request->user()->user_id)->exists();
+        $owns = $item && Hub::first('reports', 'my_report', ['report_id' => $item->report_id, 'user_id' => $request->user()->user_id]);
         abort_unless($owns && Storage::disk('local')->exists($item->file_path), 404);
 
         return Storage::disk('local')->response($item->file_path);
@@ -207,13 +198,7 @@ class ReportController extends Controller
 
     public function mine(Request $request): View
     {
-        [$reports, $error] = Databases::attempt('reports', fn ($db) => $db->table('ACCIDENT_REPORT as r')
-            ->leftJoin('ACCIDENT_LOCATION as l', 'l.report_id', '=', 'r.report_id')
-            ->leftJoin('ACCIDENT_VERIFY as v', 'v.verify_id', '=', 'r.verify_id')
-            ->where('r.user_id', $request->user()->user_id)
-            ->orderByDesc('r.date_submitted')
-            ->get(['r.report_id', 'r.report_type', 'r.date_submitted', 'r.status', 'l.location_description', 'v.case_id', 'v.verification_date']),
-            collect());
+        [$reports, $error] = Hub::attempt('reports', fn () => Hub::rows('reports', 'my_reports', ['user_id' => $request->user()->user_id]), collect());
 
         // Case progress lives in another database, so fetch it separately and join in PHP.
         $caseIds = $reports->pluck('case_id')->filter()->unique()->values();
