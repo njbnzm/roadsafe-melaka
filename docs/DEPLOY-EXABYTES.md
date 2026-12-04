@@ -12,7 +12,7 @@ This follows the lecturer's **WS2 Live Query Kit**. When it is done, every membe
             v
  ngrok tunnel  (fixed https://....ngrok-free.app address)
             v
- Host laptop (Najib): Hub API  hub/  (Python FastAPI, the kit's main.py + our queries.py)
+ Host laptop (Aryanna): Hub API  hub/  (Python FastAPI, the kit's main.py + our queries.py)
             |  ZeroTier
    +--------+-----------------+-----------------------+
    v                          v                       v
@@ -25,10 +25,25 @@ What is where in the repo:
 | Folder / file | What it is |
 |---|---|
 | `hub/` | The Hub API for the Host laptop: the kit's `main.py` (unchanged), `queries.py` (every SQL the website may run on the three laptop databases), `.env.example` |
-| `hub/.env` | The Host's real settings (database logins and the API key). **Not in Git.** Already filled in on Najib's laptop. |
+| `hub/.env` | The Host's real settings (database logins and the API key). **Not in Git.** Najib sends it to Aryanna privately. |
 | `deploy/build.ps1` | Builds the upload package `deploy/out/roadsafe-exabytes.zip` |
 | `deploy/out/roadsafe.env` | The website's real settings for Exabytes. **Not in Git.** Upload it as `roadsafe/.env`. |
 | `deploy/out/host/ai.env` | The AI model's real settings for the Host laptop. **Not in Git.** Copy it to `ai/.env` on the Host. |
+
+## Who does what
+
+**Aryanna is the Host and the UI handler.** She runs the Hub API and ngrok on her laptop, uploads the website to Exabytes, and runs the AI model. Her own database (User Management) is on Exabytes, so her laptop has no database to share; it only needs to reach the three laptop databases over ZeroTier.
+
+What Najib sends Aryanna **privately** (not in the group chat, not on GitHub):
+
+| File | What she does with it |
+|---|---|
+| `deploy/out/roadsafe-exabytes.zip` | Uploads it to Exabytes (Part D) |
+| `deploy/out/roadsafe.env` | Uploads it as `roadsafe/.env` on Exabytes (Part D4) |
+| `hub/.env` | Saves it in her `hub` folder (Part B) |
+| `deploy/out/host/ai.env` | Saves it as `ai/.env` in her copy of the repo (Part F) |
+
+What Aryanna installs on her laptop: ZeroTier (joined to the group network), Git, Python 3.11 or newer, Microsoft ODBC Driver 18 for SQL Server, and ngrok. She does **not** need PHP, Composer or Node.js.
 
 > Passwords live only in those three files. Never send them in the group chat, never upload them to GitHub, never put them in a screenshot.
 
@@ -41,7 +56,7 @@ What is where in the repo:
 3. **Run the latest SQL scripts** from `database/` in your own database, in order `01_schema.sql`, `02_dummy_data.sql`, `03_procedures.sql` (the tables changed in November; see `database/README.md`).
 4. **Let the Host in.** These are the same steps as TEAM-GUIDE Part B:
    - **Izzati (SQL Server):** TCP/IP on, fixed port 1433, mixed mode (SQL Server and Windows Authentication), firewall rule for port 1433 from the ZeroTier range. The login `roadsafe_izzati` needs `db_datareader`, `db_datawriter` and `GRANT EXECUTE` on the database.
-     **Check the database name:** the details say `master`. That is SQL Server's system database. If the RoadSafe tables (`ACCIDENT_REPORT`, ...) really are in `master` it works, but the usual setup is a database of its own (for example `roadsafe_report`). If you move them, tell Najib the new name so he changes `REPORTS_NAME` in `hub/.env`.
+     **Check the database name:** the details say `master`. That is SQL Server's system database. If the RoadSafe tables (`ACCIDENT_REPORT`, ...) really are in `master` it works, but the usual setup is a database of its own (for example `roadsafe_report`). If you move them, tell Aryanna the new name so she changes `REPORTS_NAME` in `hub/.env`.
    - **Fiqrah (PostgreSQL, `road_inspection_db`):** `listen_addresses = '*'`, a `pg_hba.conf` line for the ZeroTier range and user `all_roadsafe`, firewall rule for port 5432, then restart PostgreSQL. Grant the user `SELECT, INSERT, UPDATE, DELETE` on all tables.
    - **Najib (PostgreSQL on the Ubuntu VM, `roadsafe_enforcement`):** same as Fiqrah, with `sudo ufw allow from <ZeroTier range> to any port 5432 proto tcp`.
 5. **Test from the Host laptop with DBeaver** using your ZeroTier IP and the login above. If DBeaver connects, the Hub will too.
@@ -50,7 +65,7 @@ What is where in the repo:
 
 ---
 
-## Part B. Host laptop (Najib): start the Hub API
+## Part B. Host laptop (Aryanna): start the Hub API
 
 Do this once:
 
@@ -65,7 +80,7 @@ Do this once:
    ```powershell
    pip install -r requirements.txt
    ```
-3. `hub/.env` is already filled in on this laptop. On another laptop, copy `hub/.env.example` to `hub/.env` and fill it in (the API key must match `HUB_KEY` in the website's settings).
+3. Save the `hub/.env` file Najib sent you into the `hub` folder (named exactly `.env`, no `.txt`). Do not change `API_KEY`: it must match `HUB_KEY` in the website's settings.
 
 Every working session:
 
@@ -97,7 +112,9 @@ Every working session (after Part B is running):
 
 ## Part D. Upload the website to Exabytes (whoever has the cPanel login)
 
-### D1. Build the package (on Najib's laptop)
+### D1. Build the package (Najib builds it and sends it)
+
+Building needs PHP, Composer and Node.js, which are on Najib's laptop, so Najib builds the zip and sends it to Aryanna (the zip has no passwords in it):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\build.ps1
@@ -171,9 +188,16 @@ Laravel itself only runs the backup at 12:00 AM. The Database maintenance page s
 
 ## Part F. The hotspot model (Host laptop)
 
-1. Copy `deploy/out/host/ai.env` to `ai/.env` on the Host laptop.
-2. The model writes its risk zones to the Accident Case database on Exabytes from outside the server, so add the **Host laptop's public IP** in cPanel → **Remote MySQL** (find it with `curl.exe ifconfig.me`). The IP changes when the Host changes network; add the new one each time.
-3. Run it (from the repo folder):
+1. Save the `ai.env` file Najib sent you as `ai/.env` in your copy of the repo.
+2. Once, set up the model's Python packages (from the repo folder):
+   ```powershell
+   python -m venv ai\.venv
+   ```
+   ```powershell
+   ai\.venv\Scripts\pip install -r ai\requirements.txt
+   ```
+3. The model writes its risk zones to the Accident Case database on Exabytes from outside the server, so add the **Host laptop's public IP** in cPanel → **Remote MySQL** (find it with `curl.exe ifconfig.me`). The IP changes when the Host changes network; add the new one each time.
+4. Run it (from the repo folder):
    ```powershell
    ai\.venv\Scripts\python ai\predict_hotspots.py
    ```
@@ -206,6 +230,6 @@ After editing `roadsafe/.env` on the server, delete the files in `roadsafe/boots
 
 ## Updating the website later
 
-1. Pull the latest code on Najib's laptop and run `deploy\build.ps1` again.
+1. Najib pulls the latest code, runs `deploy\build.ps1` again and sends the new zip to Aryanna.
 2. In File Manager, extract the new zip in the home folder and choose to **overwrite**. Your `roadsafe/.env` and `roadsafe/storage` (uploads, backups) are not in the zip, so they are kept.
 3. If `hub/queries.py` changed, restart the Hub (close `start_api.bat`, open it again).
